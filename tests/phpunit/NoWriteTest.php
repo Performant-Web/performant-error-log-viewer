@@ -1,0 +1,74 @@
+<?php
+/**
+ * The screen never writes wp-config.php (SPEC §6.3, §12).
+ *
+ * @package Performant\ErrorLogViewer
+ */
+
+namespace Performant\ErrorLogViewer\Tests;
+
+use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
+use WP_UnitTestCase;
+
+/**
+ * Renders the screen in every read state and checks wp-config.php is untouched.
+ */
+class NoWriteTest extends WP_UnitTestCase {
+
+	/**
+	 * Hash and modification time of wp-config.php, or 'absent' when neither place has one.
+	 */
+	private function config_fingerprint(): string {
+		$path = file_exists( ABSPATH . 'wp-config.php' ) ? ABSPATH . 'wp-config.php' : dirname( ABSPATH ) . '/wp-config.php';
+		if ( ! file_exists( $path ) ) {
+			return 'absent';
+		}
+		clearstatcache();
+		return md5_file( $path ) . ':' . filemtime( $path );
+	}
+
+	/**
+	 * Render the screen with the given error_log value.
+	 *
+	 * @param string $error_log The error_log ini value to point the screen at.
+	 */
+	private function render_with( string $error_log ): void {
+		$previous = ini_get( 'error_log' );
+		ini_set( 'error_log', $error_log ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		ob_start();
+		LogScreen::render();
+		ob_end_clean();
+		ini_set( 'error_log', $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+	}
+
+	public function tear_down() {
+		LogFixtures::cleanup();
+		parent::tear_down();
+	}
+
+	public function test_wp_config_is_unchanged_in_every_state() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user ); // The screen is for super administrators on a network (SPEC §6.7).
+		}
+		wp_set_current_user( $user );
+		$before = $this->config_fingerprint();
+
+		$this->render_with( '' ); // not_configured.
+		$this->render_with( 'syslog' ); // syslog.
+		$this->render_with( sys_get_temp_dir() . '/perferrlog-nowrite-missing.log' ); // missing.
+		$this->render_with( LogFixtures::copy( 'small.log' ) ); // ok.
+		$this->render_with( sys_get_temp_dir() ); // not_a_file.
+
+		add_filter(
+			'perferrlog_normaliser_rules',
+			static function () {
+				throw new \RuntimeException( 'rule boom' );
+			}
+		);
+		$this->render_with( LogFixtures::copy( 'small.log' ) ); // failed.
+
+		$this->assertSame( $before, $this->config_fingerprint() );
+	}
+}
