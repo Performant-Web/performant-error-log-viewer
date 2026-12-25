@@ -23,4 +23,14 @@ test.describe( 'Tools → Error Log', () => {
 		await expect( page.getByText( 'No errors logged yet' ) ).toBeVisible();
 		await expect( page.getByText( /Watching: .*debug\.log/ ) ).toBeVisible();
 	} );
+
+	test( 'clear with confirm', async ( { page } ) => {
+		testsCli( `cp ${ PLUGIN_DIR }/tests/fixtures/logs/small.log wp-content/debug.log` );
+		await page.goto( `/wp-admin/${ SCREEN }` );
+		await page.getByRole( 'link', { name: 'Clear log' } ).click();
+		await expect( page.getByText( /It is emptied, not deleted/ ) ).toBeVisible();
+		await page.getByRole( 'button', { name: 'Clear log' } ).click();
+		await expect( page.getByText( /Log cleared: .* removed/ ) ).toBeVisible();
+		await expect( page.getByText( 'No errors logged yet' ) ).toBeVisible();
+	} );
 } );
