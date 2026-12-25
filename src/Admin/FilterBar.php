@@ -70,7 +70,7 @@ final class FilterBar {
 			'1' => __( 'Last 1 MB', 'performant-error-log-viewer' ),
 			'4' => __( 'Last 4 MB', 'performant-error-log-viewer' ),
 		);
-		echo '<form method="get" action="' . esc_url( admin_url( 'tools.php' ) ) . '" class="perferrlog-filter"><input type="hidden" name="page" value="' . esc_attr( LogScreen::SLUG ) . '" />';
+		echo '<form method="get" action="' . esc_url( (string) strtok( LogScreen::screen_url(), '?' ) ) . '" class="perferrlog-filter"><input type="hidden" name="page" value="' . esc_attr( LogScreen::SLUG ) . '" />';
 		wp_nonce_field( 'perferrlog_window', '_wpnonce', false );
 		self::select( 'severity', __( 'Severity', 'performant-error-log-viewer' ), $severities, (string) $args['severity'] );
 		self::select( 'source', __( 'Source', 'performant-error-log-viewer' ), array( '' => __( 'All', 'performant-error-log-viewer' ) ) + $sources, (string) $args['source'] );
@@ -172,7 +172,6 @@ final class FilterBar {
 			return;
 		}
 		$query = array(
-			'page'     => LogScreen::SLUG,
 			'severity' => $args['severity'],
 			'source'   => $args['source'],
 			's'        => $args['s'],
@@ -193,7 +192,7 @@ final class FilterBar {
 				echo '<span aria-current="page" class="page-numbers current">' . (int) $n . '</span> ';
 				continue;
 			}
-			$url = add_query_arg( rawurlencode_deep( $query + array( 'paged' => $n ) ), admin_url( 'tools.php' ) );
+			$url = LogScreen::screen_url( $query + array( 'paged' => $n ) );
 			echo '<a class="page-numbers" href="' . esc_url( $url ) . '">' . (int) $n . '</a> ';
 		}
 		echo '</span></div></div>';

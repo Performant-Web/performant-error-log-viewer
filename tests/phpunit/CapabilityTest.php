@@ -83,4 +83,48 @@ class CapabilityTest extends WP_UnitTestCase {
 			$this->assertNotEmpty( $submenu['tools.php'] );
 		}
 	}
+
+	public function test_network_menu_sits_under_settings() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network only.' );
+		}
+		global $submenu;
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		$submenu['settings.php'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- A clean slate for the assertion.
+		LogScreen::register_network_menu();
+		$this->assertSame( 'perferrlog', end( $submenu['settings.php'] )[2] );
+	}
+
+	public function test_site_administrator_is_refused_on_a_network() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network only.' );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		add_filter(
+			'wp_die_handler',
+			static function () {
+				return static function ( $message, $title, $args ) {
+					throw new \RuntimeException( 'die:' . ( $args['response'] ?? 0 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				};
+			}
+		);
+		foreach ( array( 'render', 'handle_clear', 'handle_check_public' ) as $method ) {
+			try {
+				LogScreen::$method();
+				$this->fail( 'Expected wp_die for ' . $method );
+			} catch ( \RuntimeException $e ) {
+				$this->assertSame( 'die:403', $e->getMessage() );
+			}
+		}
+	}
+
+	public function test_screen_url_points_at_the_right_admin() {
+		$base = is_multisite() ? network_admin_url( 'settings.php' ) : admin_url( 'tools.php' );
+		$this->assertStringStartsWith( $base . '?page=perferrlog', LogScreen::screen_url() );
+		$this->assertStringContainsString( 'perferrlog_action=support', LogScreen::screen_url( array( 'perferrlog_action' => 'support' ) ) );
+	}
 }

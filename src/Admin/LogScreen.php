@@ -40,7 +40,31 @@ final class LogScreen {
 	}
 
 	/**
-	 * Add Tools → Error Log. Not on a network until the network admin menu exists (ROADMAP).
+	 * The screen's URL: Network Admin → Settings on a network, Tools otherwise (SPEC §9, §11).
+	 *
+	 * @param array<string,scalar> $args Query args to add.
+	 */
+	public static function screen_url( array $args = array() ): string {
+		$base = is_multisite() ? network_admin_url( 'settings.php' ) : admin_url( 'tools.php' );
+		return add_query_arg( rawurlencode_deep( array( 'page' => self::SLUG ) + $args ), $base );
+	}
+
+	/**
+	 * Add Network Admin → Settings → Error Log. Super administrators only (SPEC §11).
+	 */
+	public static function register_network_menu(): void {
+		add_submenu_page(
+			'settings.php',
+			__( 'Error Log', 'performant-error-log-viewer' ),
+			__( 'Error Log', 'performant-error-log-viewer' ),
+			'manage_network_options',
+			self::SLUG,
+			array( self::class, 'render' )
+		);
+	}
+
+	/**
+	 * Add Tools → Error Log. Not on a network: there it lives in the network admin.
 	 */
 	public static function register_menu(): void {
 		if ( is_multisite() ) {
@@ -78,7 +102,7 @@ final class LogScreen {
 		self::print_clear_result();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Filter values are allow-listed by Filter::sanitize(); window_choice() checks its own nonce before saving.
 		$model = self::build( $location, self::window_choice( $_GET ), $_GET );
-		echo '<p><a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&perferrlog_action=support' ) ) . '">' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</a></p>';
+		echo '<p><a href="' . esc_url( self::screen_url( array( 'perferrlog_action' => 'support' ) ) ) . '">' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</a></p>';
 		self::print_clear_offer( $model );
 		self::print_model( $model );
 		self::print_public_check( (string) $model['path'] );
@@ -266,7 +290,7 @@ final class LogScreen {
 		echo '<p>' . esc_html__( 'Select all and copy this text into your support request. Email addresses, IP addresses, URLs, user names and paths outside WordPress are replaced.', 'performant-error-log-viewer' ) . '</p>';
 		echo '<p><label for="perferrlog-support">' . esc_html__( 'Support text', 'performant-error-log-viewer' ) . '</label></p>';
 		echo '<textarea readonly rows="25" class="large-text code" id="perferrlog-support">' . Escaper::textarea( $block ) . '</textarea>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::textarea.
-		echo '<p><a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG ) ) . '">' . esc_html__( 'Back to the error log', 'performant-error-log-viewer' ) . '</a></p>';
+		echo '<p><a href="' . esc_url( self::screen_url() ) . '">' . esc_html__( 'Back to the error log', 'performant-error-log-viewer' ) . '</a></p>';
 	}
 
 	/**
@@ -353,13 +377,11 @@ final class LogScreen {
 		check_admin_referer( 'perferrlog_clear' );
 		$result = Truncator::truncate( Locator::locate() ); // The path comes from the Locator, never the request (SPEC §6.6).
 		wp_safe_redirect(
-			add_query_arg(
+			self::screen_url(
 				array(
-					'page'             => self::SLUG,
 					'perferrlog_clear' => $result['state'],
 					'perferrlog_bytes' => $result['bytes_removed'],
-				),
-				admin_url( 'tools.php' )
+				)
 			)
 		);
 		exit;
@@ -375,7 +397,7 @@ final class LogScreen {
 		if ( '' === $m['path'] || $size < 1 ) {
 			return;
 		}
-		$link = '<a class="button" href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&perferrlog_action=confirm_clear' ) ) . '">' . esc_html__( 'Clear log', 'performant-error-log-viewer' ) . '</a>';
+		$link = '<a class="button" href="' . esc_url( self::screen_url( array( 'perferrlog_action' => 'confirm_clear' ) ) ) . '">' . esc_html__( 'Clear log', 'performant-error-log-viewer' ) . '</a>';
 		if ( Truncator::is_large( $size ) ) {
 			/* translators: %s: file size. */
 			$text = sprintf( esc_html__( 'The log file is %s. Logging left on makes it grow without end.', 'performant-error-log-viewer' ), esc_html( (string) size_format( $size, 1 ) ) );
@@ -401,7 +423,7 @@ final class LogScreen {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="perferrlog_clear" />';
 		wp_nonce_field( 'perferrlog_clear' );
 		echo '<button type="submit" class="button button-primary">' . esc_html__( 'Clear log', 'performant-error-log-viewer' ) . '</button> ';
-		echo '<a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG ) ) . '">' . esc_html__( 'Cancel', 'performant-error-log-viewer' ) . '</a></form>';
+		echo '<a href="' . esc_url( self::screen_url() ) . '">' . esc_html__( 'Cancel', 'performant-error-log-viewer' ) . '</a></form>';
 		return true;
 	}
 
@@ -440,7 +462,7 @@ final class LogScreen {
 			wp_die( esc_html__( 'This action needs a POST request.', 'performant-error-log-viewer' ), '', array( 'response' => 405 ) );
 		}
 		PublicCheck::run( Locator::locate() ); // The path comes from the Locator, never the request (SPEC §6.6).
-		wp_safe_redirect( admin_url( 'tools.php?page=' . self::SLUG ) );
+		wp_safe_redirect( self::screen_url() );
 		exit;
 	}
 
