@@ -1,0 +1,7 @@
+[01-Jan-2026 10:00:00 UTC] PHP Fatal error:  Uncaught TypeError: bad type in /var/www/html/wp-content/plugins/acme/acme.php:12
+Stack trace:
+#0 /var/www/html/wp-includes/class-wp-hook.php(324): acme_run()
+#1 /var/www/html/wp-includes/plugin.php(517): WP_Hook->apply_filters()
+#2 {main}
+  thrown in /var/www/html/wp-content/plugins/acme/acme.php on line 12
+[01-Jan-2026 10:01:00 UTC] PHP Warning:  After the trace in /var/www/html/wp-content/plugins/acme/acme.php on line 3

@@ -1,0 +1,3 @@
+[2026-01-01T10:00:00+00:00] PHP Warning:  Undefined variable $a in /var/www/html/wp-content/plugins/acme/acme.php on line 1
+[2026-01-01T10:01:00+00:00] PHP Notice:  Undefined index: b in /var/www/html/wp-content/plugins/acme/acme.php on line 2
+[2026-01-01T10:02:00Z] PHP Fatal error:  Out of luck in /var/www/html/wp-content/plugins/acme/acme.php on line 3

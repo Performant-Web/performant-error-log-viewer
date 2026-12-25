@@ -35,4 +35,7 @@ if ( ! Performant\ErrorLogViewer\Requirements::are_met( PHP_VERSION, get_bloginf
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\ErrorLogViewer\Autoloader::register( __DIR__ . '/src' );
 
-add_action( 'plugins_loaded', array( Performant\ErrorLogViewer\Plugin::class, 'boot' ) );
+// Nothing of ours runs on the front end, login or REST requests (SPEC §6.8, §10).
+if ( is_admin() ) {
+	add_action( 'plugins_loaded', array( Performant\ErrorLogViewer\Plugin::class, 'boot' ) );
+}

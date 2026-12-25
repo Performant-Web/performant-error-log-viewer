@@ -1,0 +1,5 @@
+[01-Jan-2026 10:00:00 UTC] PHP Warning:  First in /var/www/html/wp-content/plugins/acme/acme.php on line 1
+[01-Jan-2026 10:01:00 UTC] PHP Fatal error:  Uncaught Error: second in /var/www/html/wp-content/plugins/acme/acme.php:2
+Stack trace:
+#0 {main}
+  thrown in /var/www/html/wp-content/plugins/acme/acme.php on line 2
