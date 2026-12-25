@@ -1,0 +1,163 @@
+<?php
+/**
+ * Redact personal data from log text for the support block (SPEC §8 F9, §6.10).
+ *
+ * @package Performant\ErrorLogViewer
+ */
+
+namespace Performant\ErrorLogViewer\Support;
+
+use Performant\ErrorLogViewer\Parse\Severity;
+use Performant\ErrorLogViewer\Parse\SourceResolver;
+
+/**
+ * Replaces URLs, emails, IPs, paths and the site's logins; builds the groups part of the block.
+ */
+final class Redactor {
+
+	private const MARKERS = '\[(?:url|email|ip|path|user)\]';
+
+	/**
+	 * WordPress folder, forward slashes, trailing slash.
+	 *
+	 * @var string
+	 */
+	private string $abspath;
+
+	/**
+	 * Login regex, or empty when no login is long enough.
+	 *
+	 * @var string
+	 */
+	private string $login_pattern = '';
+
+	/**
+	 * Constructor.
+	 *
+	 * @param string            $abspath WordPress folder.
+	 * @param array<int,string> $logins  The site's user logins.
+	 */
+	public function __construct( string $abspath, array $logins ) {
+		$this->abspath = rtrim( str_replace( '\\', '/', $abspath ), '/' ) . '/';
+
+		$logins = array_filter( $logins, fn( $login ) => mb_strlen( (string) $login ) >= 3 );
+		usort( $logins, fn( $a, $b ) => strlen( $b ) <=> strlen( $a ) );
+		if ( $logins ) {
+			$names               = implode( '|', array_map( fn( $l ) => preg_quote( (string) $l, '~' ), $logins ) );
+			$edge                = '[\p{L}\p{N}_\-./]';
+			$this->login_pattern = '~' . self::MARKERS . '|(?<!' . $edge . ')(?:' . $names . ')(?!' . $edge . ')~iu';
+		}
+	}
+
+	/**
+	 * Build from this site: one bounded users query.
+	 */
+	public static function for_site(): self {
+		$args = array(
+			'fields'  => 'user_login',
+			'number'  => 1000,
+			'orderby' => 'ID',
+			'order'   => 'ASC',
+		);
+		if ( is_multisite() ) {
+			$args['blog_id'] = 0;
+		}
+		return new self( ABSPATH, array_values( array_map( 'strval', get_users( $args ) ) ) );
+	}
+
+	/**
+	 * Redact one piece of text.
+	 *
+	 * @param string $text Log text.
+	 */
+	public function redact( string $text ): string {
+		$text = (string) preg_replace( '~[A-Za-z][A-Za-z0-9+.\-]*://[^\s\'"<>]+~', '[url]', $text );
+		$text = (string) preg_replace( '~[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+~', '[email]', $text );
+		$text = $this->ips( $text );
+		$text = $this->paths( $text );
+		if ( '' !== $this->login_pattern ) {
+			$text = (string) preg_replace_callback(
+				$this->login_pattern,
+				fn( $m ) => '[' === $m[0][0] ? $m[0] : '[user]',
+				$text
+			);
+		}
+		return $text;
+	}
+
+	/**
+	 * Lines for the top groups, newest first, no trace lines.
+	 *
+	 * @param list<array<string,mixed>> $groups Grouper groups.
+	 * @param int                       $limit  Most groups to list.
+	 */
+	public function groups_block( array $groups, int $limit = 20 ): string {
+		if ( ! $groups ) {
+			return 'No errors in the part of the log read.';
+		}
+		$lines = array();
+		foreach ( array_slice( $groups, 0, max( 0, $limit ) ) as $group ) {
+			$first   = preg_split( '/\R/', (string) $group['message'], 2 );
+			$first   = $first ? $first[0] : '';
+			$message = mb_substr( $this->redact( $first ), 0, 1000 );
+			$lines[] = sprintf(
+				'%s | %s | %dx | last seen %s | %s',
+				Severity::label( (string) $group['severity'] ),
+				SourceResolver::label( $group['source'] ),
+				(int) $group['count'],
+				$group['last_seen'],
+				$message
+			);
+		}
+		return implode( "\n", $lines );
+	}
+
+	/**
+	 * Replace IPv4 and IPv6 addresses.
+	 *
+	 * @param string $text Text.
+	 */
+	private function ips( string $text ): string {
+		$octet = '(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)';
+		$text  = (string) preg_replace( '~(?<![\d.])' . $octet . '(?:\.' . $octet . '){3}(?!\d|\.\d)~', '[ip]', $text );
+
+		return (string) preg_replace_callback(
+			'~(?<![0-9A-Za-z:])[0-9A-Fa-f:]{3,}(?![0-9A-Za-z])~',
+			function ( $m ) {
+				$candidate = rtrim( $m[0], ':' );
+				$trailing  = substr( $m[0], strlen( $candidate ) );
+				if ( ( str_contains( $candidate, '::' ) || substr_count( $candidate, ':' ) >= 3 )
+					&& false !== filter_var( $candidate, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+					return '[ip]' . $trailing;
+				}
+				// A trailing "::" is part of an address such as "fe80::".
+				if ( str_ends_with( $m[0], '::' ) && false !== filter_var( $m[0], FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 ) ) {
+					return '[ip]';
+				}
+				return $m[0];
+			},
+			$text
+		);
+	}
+
+	/**
+	 * Make absolute paths relative to WordPress, or [path] when outside it.
+	 *
+	 * @param string $text Text.
+	 */
+	private function paths( string $text ): string {
+		return (string) preg_replace_callback(
+			'~(?<![\w.\-/\\\\:])(?:/(?=[\w.\-])|[A-Za-z]:[\\\\/])[^\s\'"<>,;()]*~',
+			function ( $m ) {
+				$path  = str_replace( '\\', '/', $m[0] );
+				$drive = (bool) preg_match( '~^[A-Za-z]:~', $path );
+				$len   = strlen( $this->abspath );
+				$same  = $drive || preg_match( '~^[A-Za-z]:~', $this->abspath )
+					? 0 === strncasecmp( $path, $this->abspath, $len )
+					: 0 === strncmp( $path, $this->abspath, $len );
+				return $same ? substr( $path, $len ) : '[path]';
+			},
+			$text
+		);
+	}
+}
