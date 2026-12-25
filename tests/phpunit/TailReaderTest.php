@@ -10,6 +10,7 @@ namespace Performant\ErrorLogViewer\Tests;
 use Performant\ErrorLogViewer\Log\TailReader;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use Performant\ErrorLogViewer\Tests\Support\RecordingStream;
+use Performant\ErrorLogViewer\Tests\Support\UnreadableStream;
 use WP_UnitTestCase;
 
 /**
@@ -19,8 +20,30 @@ class TailReaderTest extends WP_UnitTestCase {
 
 	public function tear_down(): void {
 		remove_all_filters( 'perferrlog_window_bytes' );
+		// A failing test must not leave its wrapper behind for the next one.
+		foreach ( array( 'perferrlogtest', 'perferrlogunreadable' ) as $scheme ) {
+			if ( in_array( $scheme, stream_get_wrappers(), true ) ) {
+				stream_wrapper_unregister( $scheme );
+			}
+		}
 		LogFixtures::cleanup();
 		parent::tear_down();
+	}
+
+	/**
+	 * Runs $fn with a stream wrapper registered; the wrapper is removed even if $fn throws.
+	 *
+	 * @param string   $scheme        Wrapper name.
+	 * @param string   $wrapper_class Wrapper class.
+	 * @param callable $body          Test body.
+	 */
+	private function with_wrapper( string $scheme, string $wrapper_class, callable $body ): void {
+		stream_wrapper_register( $scheme, $wrapper_class );
+		try {
+			$body();
+		} finally {
+			stream_wrapper_unregister( $scheme );
+		}
 	}
 
 	private function file( string $content ): string {
@@ -54,17 +77,51 @@ class TailReaderTest extends WP_UnitTestCase {
 	}
 
 	public function test_no_read_over_64k() {
-		// phpcs:disable Generic.Formatting.MultipleStatementAlignment
-		stream_wrapper_register( 'perferrlogtest', RecordingStream::class );
-		$path = $this->file( str_repeat( "line of text\n", 20000 ) );
-		RecordingStream::$reads = array();
-		$h = fopen( 'perferrlogtest://' . $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Test stream.
-		TailReader::read_handle( $h, (int) filesize( $path ), 200000 );
-		fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Test stream.
-		stream_wrapper_unregister( 'perferrlogtest' );
-		// phpcs:enable Generic.Formatting.MultipleStatementAlignment
+		// 1 MB, so a read of the whole file is well past the bound below.
+		$path = $this->file( str_repeat( "line of text\n", 80000 ) );
+
+		RecordingStream::$reads    = array();
+		RecordingStream::$returned = 0;
+		$this->with_wrapper(
+			'perferrlogtest',
+			RecordingStream::class,
+			function () use ( $path ) {
+				$h = fopen( 'perferrlogtest://' . $path, 'rb' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- Test stream.
+				TailReader::read_handle( $h, (int) filesize( $path ), 200000 );
+				fclose( $h ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- Test stream.
+			}
+		);
 		$this->assertNotEmpty( RecordingStream::$reads );
 		$this->assertLessThanOrEqual( 65536, max( RecordingStream::$reads ) );
+		// The window is 200 KB; the stream layer may read ahead by one 8 KB buffer, never the whole 1 MB.
+		$this->assertLessThanOrEqual( 200000 + 65536, RecordingStream::$returned );
+	}
+
+	public function test_wrapper_removed_even_when_the_body_throws() {
+		try {
+			$this->with_wrapper(
+				'perferrlogtest',
+				RecordingStream::class,
+				static function () {
+					throw new \RuntimeException( 'Thrown inside a registered wrapper.' );
+				}
+			);
+			$this->fail( 'The exception should reach the caller.' );
+		} catch ( \RuntimeException $e ) {
+			$this->assertSame( 'Thrown inside a registered wrapper.', $e->getMessage() );
+		}
+		$this->assertNotContains( 'perferrlogtest', stream_get_wrappers() );
+	}
+
+	public function test_unreadable_state_without_chmod() {
+		$this->with_wrapper(
+			'perferrlogunreadable',
+			UnreadableStream::class,
+			function () {
+				$this->assertFalse( is_readable( 'perferrlogunreadable://log' ) );
+				$this->assertSame( 'unreadable', TailReader::read( 'perferrlogunreadable://log', 1024 )['state'] );
+			}
+		);
 	}
 
 	public function test_partial_first_line_dropped() {
