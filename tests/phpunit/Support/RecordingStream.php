@@ -19,6 +19,13 @@ final class RecordingStream {
 	 */
 	public static array $reads = array();
 	/**
+	 * Bytes handed back to the reader. PHP caps a user stream's read at 8 KB, so this total, not the
+	 * requested lengths, is what shows how much of the file was read.
+	 *
+	 * @var int
+	 */
+	public static int $returned = 0;
+	/**
 	 * Underlying handle.
 	 *
 	 * @var resource
@@ -37,7 +44,12 @@ final class RecordingStream {
 	}
 	public function stream_read( $count ) { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		self::$reads[] = $count;
-		return fread( $this->inner, $count );
+
+		$data = (string) fread( $this->inner, $count );
+
+		self::$returned += strlen( $data );
+
+		return $data;
 	}
 	public function stream_eof() { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		return feof( $this->inner );
