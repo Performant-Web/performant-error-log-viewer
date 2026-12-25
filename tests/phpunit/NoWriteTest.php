@@ -139,4 +139,18 @@ class NoWriteTest extends WP_UnitTestCase {
 
 		$this->assertSame( $before, $this->config_fingerprint() );
 	}
+
+	public function test_support_view_writes_no_option() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		$before                    = wp_load_alloptions( true );
+		$_GET['perferrlog_action'] = 'support';
+		$this->render_with( LogFixtures::copy( 'small.log' ) );
+		unset( $_GET['perferrlog_action'] );
+		wp_cache_delete( 'alloptions', 'options' );
+		$this->assertSame( $before, wp_load_alloptions( true ) );
+	}
 }

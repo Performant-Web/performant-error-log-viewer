@@ -122,4 +122,14 @@ class NoOutboundTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( array(), $this->requests );
 	}
+
+	public function test_support_view_makes_no_request() {
+		ini_set( 'error_log', LogFixtures::copy( 'small.log' ) ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		$_GET['perferrlog_action'] = 'support';
+		ob_start();
+		LogScreen::render();
+		ob_end_clean();
+		unset( $_GET['perferrlog_action'] );
+		$this->assertSame( array(), $this->requests );
+	}
 }

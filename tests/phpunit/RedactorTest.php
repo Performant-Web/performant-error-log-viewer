@@ -104,4 +104,47 @@ class RedactorTest extends WP_UnitTestCase {
 		Redactor::for_site();
 		$this->assertSame( 1, $wpdb->num_queries - $before );
 	}
+
+	public function test_support_block() {
+		$r      = new Redactor( '/var/www/html/', array() );
+		$groups = $this->groups( array( 'repeat.log' ) );
+
+		$groups[0]['message'] = 'Mail to user@example.com from 203.0.113.7 and 2001:db8::1 via https://example.com/?key=abc in /var/www/html/wp-content/a.php';
+
+		$site = array(
+			'wp'             => '6.8',
+			'php'            => '8.2.1',
+			'db'             => '8.0.30',
+			'server'         => 'nginx/1.25',
+			'multisite'      => false,
+			'plugin_version' => '0.1.0',
+			'window'         => 1048576,
+			'theme'          => 'Twenty 1.0',
+			'plugins'        => array( 'Foo 1.2' ),
+		);
+
+		$read = array(
+			'source'     => 'the host',
+			'path'       => '/var/www/html/wp-content/debug.log',
+			'size'       => 2048,
+			'bytes_read' => 2048,
+			'entries'    => 5,
+			'problems'   => array(),
+		);
+
+		$block = $r->support_block( $site, $read, $groups );
+
+		$a = strpos( $block, '### Site' );
+		$b = strpos( $block, '### Log' );
+		$c = strpos( $block, '### Errors (newest 20 groups)' );
+		$this->assertTrue( false !== $a && $a < $b && $b < $c );
+		$this->assertStringContainsString( '[email]', $block );
+		$this->assertSame( 2, substr_count( $block, '[ip]' ) );
+		$this->assertStringContainsString( '[url]', $block );
+		$this->assertStringContainsString( 'Path: wp-content/debug.log', $block );
+		$this->assertStringContainsString( 'wp-content/a.php', $block );
+		$this->assertStringNotContainsString( 'http', $block );
+		$this->assertStringNotContainsString( '#0', $block );
+		$this->assertLessThanOrEqual( 20, count( explode( "\n", substr( $block, $c ) ) ) - 1 );
+	}
 }
