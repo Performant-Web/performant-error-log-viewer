@@ -17,3 +17,4 @@ Performant Error Log Viewer is in development and not yet released.
 
 = 0.1.0 =
 * In development.
+* Filter bar on the Error Log screen: severity, source, search, a "By plugin" view and a 1 MB or 4 MB read size, with page links that keep the filter.

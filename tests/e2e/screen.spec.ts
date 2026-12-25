@@ -17,6 +17,26 @@ test.describe( 'Tools → Error Log', () => {
 		await expect( page.getByRole( 'columnheader', { name: 'Severity' } ) ).toBeVisible();
 	} );
 
+	test( 'filters by severity and keeps the filter on page 2', async ( { page } ) => {
+		// 60 distinct Fatal groups, then 10 newer Warning groups.
+		testsCli(
+			`awk 'BEGIN { for ( i = 0; i < 60; i++ ) printf "[01-Jan-2026 10:00:00 UTC] PHP Fatal error:  Crash %c%c in /var/www/html/wp-content/plugins/acme/acme.php:10\\n", 97 + int( i / 26 ), 97 + i % 26; ` +
+				`for ( i = 0; i < 10; i++ ) printf "[01-Jan-2026 10:01:00 UTC] PHP Warning:  Odd %c in /var/www/html/wp-content/plugins/acme/acme.php on line 2\\n", 97 + i }' > wp-content/debug.log`
+		);
+		await page.goto( `/wp-admin/${ SCREEN }` );
+		await page.getByLabel( 'Severity' ).selectOption( 'fatal' );
+		await page.getByRole( 'button', { name: 'Filter' } ).click();
+		const severities = page.locator( 'table.widefat tbody tr td:first-child' );
+		await expect( page.getByText( 'Page 1 of 2' ) ).toBeVisible();
+		await expect( severities ).toHaveCount( 50 );
+		expect( new Set( await severities.allTextContents() ) ).toEqual( new Set( [ 'Fatal' ] ) );
+		await page.locator( '.pagination-links' ).getByRole( 'link', { name: '2', exact: true } ).click();
+		await expect( page.getByText( 'Page 2 of 2' ) ).toBeVisible();
+		await expect( page.getByLabel( 'Severity' ) ).toHaveValue( 'fatal' );
+		await expect( severities ).toHaveCount( 10 );
+		expect( new Set( await severities.allTextContents() ) ).toEqual( new Set( [ 'Fatal' ] ) );
+	} );
+
 	test( 'says so when nothing is logged yet', async ( { page } ) => {
 		clearDebugLog();
 		await page.goto( `/wp-admin/${ SCREEN }` ); // The log text itself contains PHP warnings, which visitAdminPage treats as page errors.
