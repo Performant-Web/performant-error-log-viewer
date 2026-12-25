@@ -1,0 +1,224 @@
+<?php
+/**
+ * Tools → Error Log: the groups table, the summary line and every read state (SPEC §8 F1, F2, F8, F10).
+ *
+ * @package Performant\ErrorLogViewer
+ */
+
+namespace Performant\ErrorLogViewer\Admin;
+
+use Performant\ErrorLogViewer\Group\Filter;
+use Performant\ErrorLogViewer\Group\Grouper;
+use Performant\ErrorLogViewer\Log\Locator;
+use Performant\ErrorLogViewer\Log\TailReader;
+use Performant\ErrorLogViewer\Output\Escaper;
+use Performant\ErrorLogViewer\Parse\EntryParser;
+use Performant\ErrorLogViewer\Parse\Normaliser;
+use Performant\ErrorLogViewer\Parse\Severity;
+use Performant\ErrorLogViewer\Parse\SourceResolver;
+
+/**
+ * Reads nothing until the capability check has passed. Every byte of log text goes through Escaper (SPEC §6.2).
+ */
+final class LogScreen {
+
+	public const SLUG = 'perferrlog';
+
+	/**
+	 * Whether the current user may see the log: super administrators on a network, else administrators (SPEC §6.7).
+	 */
+	public static function can_view(): bool {
+		return is_multisite() ? is_super_admin() : current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Add Tools → Error Log. Not on a network until the network admin menu exists (ROADMAP).
+	 */
+	public static function register_menu(): void {
+		if ( is_multisite() ) {
+			return;
+		}
+		add_management_page(
+			__( 'Error Log', 'performant-error-log-viewer' ),
+			__( 'Error Log', 'performant-error-log-viewer' ),
+			'manage_options',
+			self::SLUG,
+			array( self::class, 'render' )
+		);
+	}
+
+	/**
+	 * Print the screen.
+	 */
+	public static function render(): void {
+		if ( ! self::can_view() ) {
+			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-error-log-viewer' ), '', array( 'response' => 403 ) );
+		}
+		$model = self::build( Locator::locate(), TailReader::window_bytes( TailReader::DEFAULT_WINDOW ) );
+		echo '<div class="wrap"><h1>' . esc_html__( 'Error Log', 'performant-error-log-viewer' ) . '</h1>';
+		self::print_model( $model );
+		echo '</div>';
+	}
+
+	/**
+	 * Read, parse and group the log into a view model. Any failure becomes the `failed` state (F8).
+	 *
+	 * @param array{source:string,path:string,folder:string,state:string} $location From Locator.
+	 * @param int                                                         $window   Bytes to read at most.
+	 * @return array<string,mixed>
+	 */
+	public static function build( array $location, int $window ): array {
+		$model = array(
+			'state'   => $location['state'],
+			'source'  => $location['source'],
+			'path'    => $location['path'],
+			'folder'  => $location['folder'],
+			'reason'  => '',
+			'size'    => 0,
+			'window'  => $window,
+			'whole'   => true,
+			'partial' => false,
+			'raw'     => array(),
+			'rows'    => array(),
+		);
+		if ( '' === $location['path'] ) {
+			return $model;
+		}
+		try {
+			$read          = TailReader::read( $location['path'], $window );
+			$model['size'] = $read['file_size'];
+			if ( 'ok' !== $read['state'] ) {
+				$model['state'] = $read['state'];
+				return $model;
+			}
+			$parsed           = EntryParser::parse( $read['text'] );
+			$model['state']   = 'ok';
+			$model['whole']   = 0 === $read['start'];
+			$model['partial'] = $read['skipped_partial'] || $parsed['leading_partial'];
+			if ( ! $parsed['format_recognised'] ) {
+				$model['state'] = 'raw';
+				$model['raw']   = $parsed['raw'];
+				return $model;
+			}
+			$grouper        = new Grouper( new Normaliser(), new SourceResolver() );
+			$filter         = new Filter( $grouper );
+			$groups         = $grouper->group( $parsed['entries'] );
+			$page           = $filter->apply( $groups, $filter->sanitize( array(), $groups ) );
+			$model['rows']  = $page['rows'];
+			$model['total'] = $page['total'];
+		} catch ( \Throwable $e ) {
+			$model['state']  = 'failed';
+			$model['reason'] = $e->getMessage();
+		}
+		return $model;
+	}
+
+	/**
+	 * Print the notice or the table for a model.
+	 *
+	 * @param array<string,mixed> $m View model from build().
+	 */
+	private static function print_model( array $m ): void {
+		$path = esc_html( (string) $m['path'] );
+		switch ( $m['state'] ) {
+			case 'not_configured':
+				self::notice( 'warning', esc_html__( 'No PHP error log is configured.', 'performant-error-log-viewer' ) );
+				return;
+			case 'syslog':
+				self::notice( 'warning', esc_html__( 'PHP sends errors to the system log (syslog), not to a file this screen can read.', 'performant-error-log-viewer' ) );
+				return;
+			case 'missing':
+			case 'empty':
+				/* translators: %s: log file path. */
+				self::notice( 'info', esc_html__( 'No errors logged yet', 'performant-error-log-viewer' ) . '</p><p>' . sprintf( esc_html__( 'Watching: %s', 'performant-error-log-viewer' ), $path ) );
+				return;
+			case 'unreadable':
+				/* translators: %s: folder of the log file. */
+				$text = sprintf( esc_html__( 'PHP cannot read the log file in %s.', 'performant-error-log-viewer' ), esc_html( (string) $m['folder'] ) );
+				self::notice( 'error', $text . ' ' . esc_html__( 'Ask your host to give the web server user read access to this file.', 'performant-error-log-viewer' ) );
+				return;
+			case 'not_a_file':
+				/* translators: %s: log path. */
+				self::notice( 'error', sprintf( esc_html__( 'The log path is a folder, not a file: %s', 'performant-error-log-viewer' ), $path ) );
+				return;
+			case 'too_large':
+				/* translators: %s: file size. */
+				self::notice( 'error', sprintf( esc_html__( 'This PHP build cannot read past 2 GB in a file. The log is %s.', 'performant-error-log-viewer' ), esc_html( (string) size_format( (int) $m['size'], 1 ) ) ) );
+				return;
+			case 'failed':
+				self::notice( 'error', esc_html__( 'Could not read the log', 'performant-error-log-viewer' ) . '</p><p>' . Escaper::html( (string) $m['reason'] ) );
+				return;
+		}
+		self::print_summary( $m );
+		if ( 'raw' === $m['state'] ) {
+			self::notice( 'warning', esc_html__( 'Format not recognised, showing raw lines', 'performant-error-log-viewer' ) );
+			echo '<pre>' . Escaper::html( implode( "\n", $m['raw'] ) ) . '</pre>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
+			return;
+		}
+		self::print_table( $m['rows'] );
+	}
+
+	/**
+	 * Print the summary line (F2).
+	 *
+	 * @param array<string,mixed> $m View model.
+	 */
+	private static function print_summary( array $m ): void {
+		$total = (string) size_format( (int) $m['size'], 1 );
+		if ( $m['whole'] ) {
+			/* translators: %s: file size. */
+			$line = sprintf( esc_html__( 'Showing all %s.', 'performant-error-log-viewer' ), esc_html( $total ) );
+		} else {
+			/* translators: 1: window size, 2: file size. */
+			$line = sprintf( esc_html__( 'Showing the last %1$s of %2$s.', 'performant-error-log-viewer' ), esc_html( (string) size_format( (int) $m['window'] ) ), esc_html( $total ) );
+		}
+		if ( $m['partial'] ) {
+			$line .= ' ' . esc_html__( 'One older partial entry was skipped.', 'performant-error-log-viewer' );
+		}
+		/* translators: %s: log file path. */
+		echo '<p>' . $line . '</p><p>' . sprintf( esc_html__( 'Reading %s', 'performant-error-log-viewer' ), esc_html( (string) $m['path'] ) ) . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Each part is escaped above.
+	}
+
+	/**
+	 * Print the groups table.
+	 *
+	 * @param list<array<string,mixed>> $rows Groups, newest first.
+	 */
+	private static function print_table( array $rows ): void {
+		if ( ! $rows ) {
+			self::notice( 'info', esc_html__( 'No errors logged yet', 'performant-error-log-viewer' ) );
+			return;
+		}
+		$heads = array(
+			__( 'Severity', 'performant-error-log-viewer' ),
+			__( 'Message', 'performant-error-log-viewer' ),
+			__( 'Source', 'performant-error-log-viewer' ),
+			__( 'Count', 'performant-error-log-viewer' ),
+			__( 'First seen', 'performant-error-log-viewer' ),
+			__( 'Last seen', 'performant-error-log-viewer' ),
+		);
+		echo '<table class="widefat striped"><caption class="screen-reader-text">' . esc_html__( 'Logged errors, newest first', 'performant-error-log-viewer' ) . '</caption><thead><tr>';
+		foreach ( $heads as $head ) {
+			echo '<th scope="col">' . esc_html( $head ) . '</th>';
+		}
+		echo '</tr></thead><tbody>';
+		foreach ( $rows as $row ) {
+			echo '<tr><td>' . esc_html( Severity::label( $row['severity'] ) ) . '</td><td>' . Escaper::html( $row['message'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
+			if ( $row['trace'] ) {
+				echo '<details><summary>' . esc_html__( 'Stack trace', 'performant-error-log-viewer' ) . '</summary><pre>' . Escaper::html( implode( "\n", $row['trace'] ) ) . '</pre></details>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
+			}
+			echo '</td><td>' . esc_html( SourceResolver::label( $row['source'] ) ) . '</td><td>' . (int) $row['count'] . '</td><td>' . Escaper::html( $row['first_seen'] ) . '</td><td>' . Escaper::html( $row['last_seen'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
+		}
+		echo '</tbody></table>';
+	}
+
+	/**
+	 * Print an inline notice. The caller passes escaped HTML.
+	 *
+	 * @param string $type  warning, error or info.
+	 * @param string $html  Escaped content of the paragraph.
+	 */
+	private static function notice( string $type, string $html ): void {
+		echo '<div class="notice notice-' . esc_attr( $type ) . ' inline"><p>' . $html . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
+	}
+}

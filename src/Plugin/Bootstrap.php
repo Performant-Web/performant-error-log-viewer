@@ -7,6 +7,8 @@
 
 namespace Performant\ErrorLogViewer\Plugin;
 
+use Performant\ErrorLogViewer\Admin\LogScreen;
+
 /**
  * Registers the plugin's admin hooks. Called only for admin requests (Plugin::boot), so nothing of ours
  * is hooked on the front end, login or REST (SPEC §6.8). Later issues add their hooks here (SPEC §9).
@@ -21,12 +23,13 @@ final class Bootstrap {
 	private static bool $registered = false;
 
 	/**
-	 * Add the hooks, once. None yet.
+	 * Add the hooks, once.
 	 */
 	public static function register(): void {
-		if ( self::$registered ) {
+		if ( self::$registered || ! is_admin() ) {
 			return;
 		}
 		self::$registered = true;
+		add_action( 'admin_menu', array( LogScreen::class, 'register_menu' ) );
 	}
 }
