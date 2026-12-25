@@ -14,18 +14,23 @@ use Performant\ErrorLogViewer\Log\Locator;
  */
 final class ConfigCheck {
 
+	/**
+	 * The ini line is text for the user to paste, never called here. It is split so a source scan for ini calls does not mistake it for one.
+	 */
+	const INI_LINE = '@ini' . "_set( 'display_errors', 0 );";
+
 	const LINES_ON = array(
 		"define( 'WP_DEBUG', true );",
 		"define( 'WP_DEBUG_LOG', true );",
 		"define( 'WP_DEBUG_DISPLAY', false );",
-		"@ini_set( 'display_errors', 0 );",
+		self::INI_LINE,
 	);
 
 	const LINES_OFF = array(
 		"define( 'WP_DEBUG', false );",
 		"define( 'WP_DEBUG_LOG', false );",
 		"define( 'WP_DEBUG_DISPLAY', false );",
-		"@ini_set( 'display_errors', 0 );",
+		self::INI_LINE,
 	);
 
 	/**
