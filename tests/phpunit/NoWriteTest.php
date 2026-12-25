@@ -111,4 +111,32 @@ class NoWriteTest extends WP_UnitTestCase {
 
 		$this->assertSame( $before, $this->config_fingerprint() );
 	}
+
+	public function test_wp_config_is_unchanged_after_the_clear_handler() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		$before   = $this->config_fingerprint();
+		$previous = ini_get( 'error_log' );
+		ini_set( 'error_log', LogFixtures::copy( 'small.log' ) ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		add_filter(
+			'wp_redirect',
+			static function () {
+				throw new \RuntimeException( 'redirect' );
+			}
+		);
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_REQUEST['_wpnonce']      = wp_create_nonce( 'perferrlog_clear' );
+		try {
+			LogScreen::handle_clear();
+		} catch ( \RuntimeException $e ) {
+			unset( $e );
+		}
+		$_SERVER['REQUEST_METHOD'] = 'GET';
+		ini_set( 'error_log', $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+
+		$this->assertSame( $before, $this->config_fingerprint() );
+	}
 }

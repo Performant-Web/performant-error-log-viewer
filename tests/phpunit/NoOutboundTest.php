@@ -104,4 +104,22 @@ class NoOutboundTest extends WP_UnitTestCase {
 		$this->assertSame( 'GET', $args['method'] );
 		$this->assertEmpty( $args['body'] ?? '' );
 	}
+
+	public function test_clear_handler_makes_no_request() {
+		ini_set( 'error_log', LogFixtures::copy( 'small.log' ) ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		$_SERVER['REQUEST_METHOD'] = 'POST';
+		$_REQUEST['_wpnonce']      = wp_create_nonce( 'perferrlog_clear' );
+		add_filter(
+			'wp_redirect',
+			static function () {
+				throw new \RuntimeException( 'redirect' );
+			}
+		);
+		try {
+			LogScreen::handle_clear();
+		} catch ( \RuntimeException $e ) {
+			unset( $e );
+		}
+		$this->assertSame( array(), $this->requests );
+	}
 }
