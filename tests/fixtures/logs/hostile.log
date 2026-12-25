@@ -1,0 +1,4 @@
+[01-Jan-2026 10:00:00 UTC] PHP Warning:  <script>alert(1)</script> in /var/www/html/wp-content/plugins/acme/acme.php on line 1
+[01-Jan-2026 10:01:00 UTC] PHP Warning:  "><img src=x onerror=alert(1)> in /var/www/html/wp-content/plugins/acme/acme.php on line 2
+[01-Jan-2026 10:02:00 UTC] PHP Warning:  ansi [31mred[0m in /var/www/html/wp-content/plugins/acme/acme.php on line 3
+[01-Jan-2026 10:03:00 UTC] PHP Warning:  bad utf8 Ã( here in /var/www/html/wp-content/plugins/acme/acme.php on line 4

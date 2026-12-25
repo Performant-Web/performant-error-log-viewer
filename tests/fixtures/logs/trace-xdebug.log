@@ -1,0 +1,7 @@
+[01-Jan-2026 10:00:00 UTC] PHP Fatal error:  Uncaught Exception: boom in /var/www/html/wp-content/plugins/acme/acme.php:5
+[01-Jan-2026 10:00:00 UTC] PHP Stack trace:
+[01-Jan-2026 10:00:00 UTC] PHP   1. {main}() /var/www/html/index.php:0
+[01-Jan-2026 10:00:00 UTC] PHP   2. acme_run() /var/www/html/wp-content/plugins/acme/acme.php:20
+[01-Jan-2026 10:01:00 UTC] PHP Warning:  Something odd in /var/www/html/wp-content/plugins/acme/acme.php on line 7
+[01-Jan-2026 10:01:00 UTC] PHP Stack trace:
+[01-Jan-2026 10:01:00 UTC] PHP   1. {main}() /var/www/html/index.php:0

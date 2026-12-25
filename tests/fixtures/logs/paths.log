@@ -1,0 +1,8 @@
+[01-Jan-2026 10:00:00 UTC] PHP Warning:  In a plugin in /var/www/html/wp-content/plugins/acme/acme.php on line 1
+[01-Jan-2026 10:01:00 UTC] PHP Warning:  In a theme in /var/www/html/wp-content/themes/twentytwentyfive/functions.php on line 2
+[01-Jan-2026 10:02:00 UTC] PHP Warning:  In a must-use plugin in /var/www/html/wp-content/mu-plugins/loader.php on line 3
+[01-Jan-2026 10:03:00 UTC] PHP Warning:  In core includes in /var/www/html/wp-includes/functions.php on line 4
+[01-Jan-2026 10:04:00 UTC] PHP Warning:  In core admin in /var/www/html/wp-admin/includes/file.php on line 5
+[01-Jan-2026 10:05:00 UTC] PHP Warning:  In a custom content folder in /var/www/assets/plugins/widget/widget.php on line 6
+[01-Jan-2026 10:06:00 UTC] PHP Warning:  On Windows in C:\inetpub\wwwroot\wp-content\plugins\acme\acme.php on line 7
+[01-Jan-2026 10:07:00 UTC] WordPress database error Table 'wp.missing' doesn't exist for query SELECT * FROM missing made by require('wp-blog-header.php')

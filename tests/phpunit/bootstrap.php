@@ -49,3 +49,6 @@ require $perferrlog_tests_dir . '/includes/bootstrap.php';
 
 // get_plugin_data() for the header tests.
 require_once ABSPATH . 'wp-admin/includes/plugin.php';
+
+// Log fixtures helper (SPEC §12).
+require_once __DIR__ . '/Support/LogFixtures.php';

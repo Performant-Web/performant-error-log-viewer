@@ -1,0 +1,8 @@
+[01-Jan-2026 10:00:00 UTC] PHP Fatal error:  Uncaught Error: Call to undefined function foo() in /var/www/html/wp-content/plugins/acme/acme.php:10
+Stack trace:
+#0 {main}
+  thrown in /var/www/html/wp-content/plugins/acme/acme.php on line 10
+[01-Jan-2026 10:01:00 UTC] PHP Warning:  Undefined variable $x in /var/www/html/wp-content/plugins/acme/acme.php on line 20
+[01-Jan-2026 10:02:00 UTC] PHP Notice:  Undefined index: id in /var/www/html/wp-content/themes/twentytwentyfive/functions.php on line 30
+[01-Jan-2026 10:03:00 UTC] PHP Deprecated:  Function old_thing is deprecated in /var/www/html/wp-includes/functions.php on line 40
+[01-Jan-2026 10:04:00 UTC] PHP Warning:  Division by zero in /var/www/html/wp-content/plugins/acme/inc/math.php on line 50

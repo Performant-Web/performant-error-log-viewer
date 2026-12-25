@@ -28,6 +28,11 @@ final class Plugin {
 		}
 		self::$booted = true;
 
+		// A direct call on the front end, login or REST hooks nothing (SPEC §6.8).
+		if ( is_admin() ) {
+			Plugin\Bootstrap::register();
+		}
+
 		/**
 		 * Fires once the plugin has booted.
 		 */
