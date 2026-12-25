@@ -31,5 +31,6 @@ final class Bootstrap {
 		}
 		self::$registered = true;
 		add_action( 'admin_menu', array( LogScreen::class, 'register_menu' ) );
+		add_action( 'admin_post_perferrlog_check_public', array( LogScreen::class, 'handle_check_public' ) );
 	}
 }
