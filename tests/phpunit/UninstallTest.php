@@ -39,25 +39,17 @@ class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Seed our option and user meta on the current site.
+	 * Seed our option on the current site, and the window meta on two new users.
+	 *
+	 * @return int[] The ids of the users given the meta.
 	 */
-	private function seed_current_site(): void {
+	private function seed_current_site(): array {
 		update_option( self::OPTION, array( 'checked' => true ), false );
-		foreach ( self::users() as $user_id ) {
+		$user_ids = self::factory()->user->create_many( 2 );
+		foreach ( $user_ids as $user_id ) {
 			update_user_meta( $user_id, self::META, 4194304 );
 		}
-	}
-
-	/**
-	 * Two users who have chosen a window.
-	 *
-	 * @return int[]
-	 */
-	private static function users(): array {
-		return array(
-			wp_create_user( 'perferrlog_one', 'password-one-1', 'one@example.test' ),
-			wp_create_user( 'perferrlog_two', 'password-two-2', 'two@example.test' ),
-		);
+		return $user_ids;
 	}
 
 	/**
@@ -70,13 +62,16 @@ class UninstallTest extends WP_UnitTestCase {
 		if ( is_multisite() ) {
 			$this->markTestSkipped( 'Single-site case; the multisite run covers the network.' );
 		}
-		$this->seed_current_site();
+		$user_ids = $this->seed_current_site();
 		$this->assertNotFalse( get_option( self::OPTION ) );
+		foreach ( $user_ids as $user_id ) {
+			$this->assertTrue( metadata_exists( 'user', $user_id, self::META ) );
+		}
 
 		$this->run_uninstall();
 
 		$this->assertFalse( get_option( self::OPTION ) );
-		foreach ( self::users() as $user_id ) {
+		foreach ( $user_ids as $user_id ) {
 			$this->assertFalse( metadata_exists( 'user', $user_id, self::META ) );
 		}
 	}
