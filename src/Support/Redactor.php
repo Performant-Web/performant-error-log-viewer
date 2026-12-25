@@ -113,6 +113,54 @@ final class Redactor {
 	}
 
 	/**
+	 * The plain-text support block: site facts, the log summary, the newest groups (SPEC §8 F9, CORE C8).
+	 *
+	 * Every line is redacted, so no email, IP, URL, login or outside path is left.
+	 *
+	 * @param array<string,mixed>       $site   wp, php, db, server, multisite, plugin_version, window, theme, plugins.
+	 * @param array<string,mixed>       $read   source, path, size, bytes_read, entries, problems.
+	 * @param list<array<string,mixed>> $groups Grouper groups, newest first.
+	 */
+	public function support_block( array $site, array $read, array $groups ): string {
+		$yes_no = static fn( $flag ) => $flag ? 'yes' : 'no';
+		$lines  = array(
+			'### Site',
+			'WordPress: ' . $site['wp'],
+			'PHP: ' . $site['php'],
+			'Database: ' . $site['db'],
+			'Web server: ' . $site['server'],
+			'Multisite: ' . $yes_no( $site['multisite'] ),
+			'Performant Error Log Viewer ' . $site['plugin_version'],
+			'Read size setting: ' . size_format( (int) $site['window'], 1 ),
+			'Theme: ' . $site['theme'],
+			'Active plugins:',
+		);
+		foreach ( (array) $site['plugins'] as $plugin ) {
+			$lines[] = (string) $plugin;
+		}
+		$lines[] = '';
+		$lines[] = '### Log';
+		$lines[] = 'Source: ' . $read['source'];
+		$lines[] = 'Path: ' . $read['path'];
+		$lines[] = 'File size: ' . size_format( (int) $read['size'], 1 );
+		$lines[] = 'Bytes read: ' . (int) $read['bytes_read'];
+		$lines[] = 'Entries parsed: ' . (int) $read['entries'];
+		$lines[] = 'Problems: ' . ( $read['problems'] ? '' : 'none detected' );
+		foreach ( (array) $read['problems'] as $problem ) {
+			$lines[] = '- ' . $problem;
+		}
+		$lines = array_map(
+			fn( $line ) => $this->redact( (string) preg_replace( '/\R/', ' ', (string) $line ) ),
+			$lines
+		);
+
+		$lines[] = '';
+		$lines[] = '### Errors (newest 20 groups)';
+		$lines[] = $this->groups_block( $groups, 20 );
+		return implode( "\n", $lines );
+	}
+
+	/**
 	 * Replace IPv4 and IPv6 addresses.
 	 *
 	 * @param string $text Text.

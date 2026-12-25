@@ -19,6 +19,7 @@ use Performant\ErrorLogViewer\Parse\Severity;
 use Performant\ErrorLogViewer\Parse\SourceResolver;
 use Performant\ErrorLogViewer\Setup\ConfigCheck;
 use Performant\ErrorLogViewer\Setup\PublicCheck;
+use Performant\ErrorLogViewer\Support\Redactor;
 
 /**
  * Reads nothing until the capability check has passed. Every byte of log text goes through Escaper (SPEC §6.2).
@@ -65,12 +66,19 @@ final class LogScreen {
 		$location = Locator::locate();
 		echo '<div class="wrap"><h1>' . esc_html__( 'Error Log', 'performant-error-log-viewer' ) . '</h1>';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view that changes nothing.
+		if ( isset( $_GET['perferrlog_action'] ) && 'support' === $_GET['perferrlog_action'] ) {
+			self::print_support( $location );
+			echo '</div>';
+			return;
+		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view that changes nothing.
 		if ( isset( $_GET['perferrlog_action'] ) && 'confirm_clear' === $_GET['perferrlog_action'] && self::print_confirm_clear( $location['path'] ) ) {
 			echo '</div>';
 			return;
 		}
 		self::print_clear_result();
 		$model = self::build( $location, TailReader::window_bytes( TailReader::DEFAULT_WINDOW ) );
+		echo '<p><a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&perferrlog_action=support' ) ) . '">' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</a></p>';
 		self::print_clear_offer( $model );
 		self::print_model( $model );
 		self::print_public_check( (string) $model['path'] );
@@ -98,19 +106,23 @@ final class LogScreen {
 			'partial' => false,
 			'raw'     => array(),
 			'rows'    => array(),
+			'bytes'   => 0,
+			'entries' => 0,
 		);
 		if ( '' === $location['path'] ) {
 			return $model;
 		}
 		try {
-			$read          = TailReader::read( $location['path'], $window );
-			$model['size'] = $read['file_size'];
+			$read           = TailReader::read( $location['path'], $window );
+			$model['size']  = $read['file_size'];
+			$model['bytes'] = $read['bytes_read'];
 			if ( 'ok' !== $read['state'] ) {
 				$model['state'] = $read['state'];
 				return $model;
 			}
 			$parsed           = EntryParser::parse( $read['text'] );
 			$model['state']   = 'ok';
+			$model['entries'] = count( $parsed['entries'] );
 			$model['whole']   = 0 === $read['start'];
 			$model['partial'] = $read['skipped_partial'] || $parsed['leading_partial'];
 			if ( ! $parsed['format_recognised'] ) {
@@ -228,6 +240,92 @@ final class LogScreen {
 			echo '</td><td>' . esc_html( SourceResolver::label( $row['source'] ) ) . '</td><td>' . (int) $row['count'] . '</td><td>' . Escaper::html( $row['first_seen'] ) . '</td><td>' . Escaper::html( $row['last_seen'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
 		}
 		echo '</tbody></table>';
+	}
+
+	/**
+	 * Print the "Copy for support" view: a read-only textarea, no script. Changes nothing (F9).
+	 *
+	 * @param array{source:string,path:string,folder:string,state:string} $location From Locator.
+	 */
+	private static function print_support( array $location ): void {
+		$model    = self::build( $location, TailReader::window_bytes( TailReader::DEFAULT_WINDOW ) );
+		$redactor = Redactor::for_site();
+		$block    = $redactor->support_block( self::site_facts( (int) $model['window'] ), self::read_facts( $model, $redactor ), 'ok' === $model['state'] ? $model['rows'] : array() );
+		echo '<h2>' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</h2>';
+		echo '<p>' . esc_html__( 'Select all and copy this text into your support request. Email addresses, IP addresses, URLs, user names and paths outside WordPress are replaced.', 'performant-error-log-viewer' ) . '</p>';
+		echo '<p><label for="perferrlog-support">' . esc_html__( 'Support text', 'performant-error-log-viewer' ) . '</label></p>';
+		echo '<textarea readonly rows="25" class="large-text code" id="perferrlog-support">' . Escaper::textarea( $block ) . '</textarea>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::textarea.
+		echo '<p><a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG ) ) . '">' . esc_html__( 'Back to the error log', 'performant-error-log-viewer' ) . '</a></p>';
+	}
+
+	/**
+	 * Facts about the site, gathered only when the support view opens (CORE C8). No URL.
+	 *
+	 * @param int $window Read window in bytes.
+	 * @return array<string,mixed>
+	 */
+	private static function site_facts( int $window ): array {
+		global $wpdb;
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+		$plugins = array();
+		foreach ( get_plugins() as $file => $data ) {
+			if ( is_plugin_active( $file ) ) {
+				$plugins[] = $data['Name'] . ' ' . $data['Version'];
+			}
+		}
+		$theme  = wp_get_theme();
+		$server = isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '';
+		$parts  = explode( ' ', $server );
+		return array(
+			'wp'             => get_bloginfo( 'version' ),
+			'php'            => PHP_VERSION,
+			'db'             => (string) $wpdb->db_server_info(),
+			'server'         => $parts[0],
+			'multisite'      => is_multisite(),
+			'plugin_version' => defined( 'PERFERRLOG_VERSION' ) ? PERFERRLOG_VERSION : '',
+			'window'         => $window,
+			'theme'          => $theme->get( 'Name' ) . ' ' . $theme->get( 'Version' ),
+			'plugins'        => $plugins,
+		);
+	}
+
+	/**
+	 * Facts about the log and the problems found (F9).
+	 *
+	 * @param array<string,mixed> $m        View model from build().
+	 * @param Redactor            $redactor Redactor, to make the path relative.
+	 * @return array<string,mixed>
+	 */
+	private static function read_facts( array $m, Redactor $redactor ): array {
+		$words    = array(
+			'none'          => 'no log configured',
+			'host'          => 'the host\'s error_log setting',
+			'constant_true' => 'WP_DEBUG_LOG set to true',
+			'constant_path' => 'WP_DEBUG_LOG set to a path',
+		);
+		$problems = array();
+		foreach ( ConfigCheck::check()['checks'] as $row ) {
+			if ( ! $row['active'] ) {
+				$problems[] = $row['line'] . ' is not active: ' . $row['difference'];
+			}
+		}
+		$last = PublicCheck::last( time() );
+		if ( $last ) {
+			$problems[] = 'Public check: ' . $last['state'];
+		}
+		if ( Truncator::is_large( (int) $m['size'] ) ) {
+			$problems[] = 'The log file is large. Logging left on makes it grow without end.';
+		}
+		return array(
+			'source'     => $words[ $m['source'] ] ?? (string) $m['source'],
+			'path'       => $redactor->redact( (string) $m['path'] ) . ' (' . $m['state'] . ')',
+			'size'       => $m['size'],
+			'bytes_read' => $m['bytes'],
+			'entries'    => $m['entries'],
+			'problems'   => $problems,
+		);
 	}
 
 	/**
