@@ -1,6 +1,6 @@
 <?php
 /**
- * Tools → Error Log: the groups table, the summary line and every read state (SPEC §8 F1, F2, F8, F10).
+ * Tools → Error Log: the groups table, the summary line, the filter bar and every read state (SPEC §8 F1, F2, F4, F5, F8, F10).
  *
  * @package Performant\ErrorLogViewer
  */
@@ -15,7 +15,6 @@ use Performant\ErrorLogViewer\Log\Truncator;
 use Performant\ErrorLogViewer\Output\Escaper;
 use Performant\ErrorLogViewer\Parse\EntryParser;
 use Performant\ErrorLogViewer\Parse\Normaliser;
-use Performant\ErrorLogViewer\Parse\Severity;
 use Performant\ErrorLogViewer\Parse\SourceResolver;
 use Performant\ErrorLogViewer\Setup\ConfigCheck;
 use Performant\ErrorLogViewer\Setup\PublicCheck;
@@ -77,7 +76,8 @@ final class LogScreen {
 			return;
 		}
 		self::print_clear_result();
-		$model = self::build( $location, TailReader::window_bytes( TailReader::DEFAULT_WINDOW ) );
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Filter values are allow-listed by Filter::sanitize(); window_choice() checks its own nonce before saving.
+		$model = self::build( $location, self::window_choice( $_GET ), $_GET );
 		echo '<p><a href="' . esc_url( admin_url( 'tools.php?page=' . self::SLUG . '&perferrlog_action=support' ) ) . '">' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</a></p>';
 		self::print_clear_offer( $model );
 		self::print_model( $model );
@@ -91,9 +91,10 @@ final class LogScreen {
 	 *
 	 * @param array{source:string,path:string,folder:string,state:string} $location From Locator.
 	 * @param int                                                         $window   Bytes to read at most.
+	 * @param array<string,mixed>                                         $request  Filter values (slashed, as $_GET is); sanitised here.
 	 * @return array<string,mixed>
 	 */
-	public static function build( array $location, int $window ): array {
+	public static function build( array $location, int $window, array $request = array() ): array {
 		$model = array(
 			'state'   => $location['state'],
 			'source'  => $location['source'],
@@ -133,9 +134,11 @@ final class LogScreen {
 			$grouper        = new Grouper( new Normaliser(), new SourceResolver() );
 			$filter         = new Filter( $grouper );
 			$groups         = $grouper->group( $parsed['entries'] );
-			$page           = $filter->apply( $groups, $filter->sanitize( array(), $groups ) );
-			$model['rows']  = $page['rows'];
-			$model['total'] = $page['total'];
+			$model['args']  = $filter->sanitize( $request, $groups );
+			$model['page']  = $filter->apply( $groups, $model['args'] );
+			$model['rows']  = $model['page']['rows'];
+			$model['total'] = $model['page']['total'];
+			$model['shown'] = self::source_options( $groups );
 		} catch ( \Throwable $e ) {
 			$model['state']  = 'failed';
 			$model['reason'] = $e->getMessage();
@@ -185,7 +188,48 @@ final class LogScreen {
 			echo '<pre>' . Escaper::html( implode( "\n", $m['raw'] ) ) . '</pre>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
 			return;
 		}
-		self::print_table( $m['rows'] );
+		FilterBar::print_results( $m );
+	}
+
+	/**
+	 * The read window in bytes: the allow-listed `window` (1 or 4 MB), else the saved choice, else 1 MB (F2).
+	 * Saves the choice only with a valid nonce, so a crafted link can show a size but never save one.
+	 *
+	 * @param array<string,mixed> $request Request values (slashed, as $_GET is).
+	 */
+	public static function window_choice( array $request ): int {
+		$sizes  = array(
+			'1' => TailReader::DEFAULT_WINDOW,
+			'4' => TailReader::MAX_WINDOW,
+		);
+		$value  = static fn( string $name ): string => isset( $request[ $name ] ) && is_scalar( $request[ $name ] ) ? sanitize_text_field( wp_unslash( (string) $request[ $name ] ) ) : '';
+		$choice = $value( 'window' );
+		$user   = get_current_user_id();
+		if ( isset( $sizes[ $choice ] ) ) {
+			$bytes = $sizes[ $choice ];
+			if ( $user && false !== wp_verify_nonce( $value( '_wpnonce' ), 'perferrlog_window' ) && (int) get_user_meta( $user, 'perferrlog_window', true ) !== $bytes ) {
+				update_user_meta( $user, 'perferrlog_window', $bytes );
+			}
+		} else {
+			$saved = (int) get_user_meta( $user, 'perferrlog_window', true );
+			$bytes = in_array( $saved, $sizes, true ) ? $saved : TailReader::DEFAULT_WINDOW;
+		}
+		return TailReader::window_bytes( $bytes );
+	}
+
+	/**
+	 * Source choices for the filter bar: key => label, one per source among the groups read.
+	 *
+	 * @param list<array<string,mixed>> $groups Groups read.
+	 * @return array<string,string>
+	 */
+	private static function source_options( array $groups ): array {
+		$options = array();
+		foreach ( $groups as $group ) {
+			$options[ (string) $group['source']['key'] ] = SourceResolver::label( $group['source'] );
+		}
+		asort( $options );
+		return $options;
 	}
 
 	/**
@@ -210,45 +254,12 @@ final class LogScreen {
 	}
 
 	/**
-	 * Print the groups table.
-	 *
-	 * @param list<array<string,mixed>> $rows Groups, newest first.
-	 */
-	private static function print_table( array $rows ): void {
-		if ( ! $rows ) {
-			self::notice( 'info', esc_html__( 'No errors logged yet', 'performant-error-log-viewer' ) );
-			return;
-		}
-		$heads = array(
-			__( 'Severity', 'performant-error-log-viewer' ),
-			__( 'Message', 'performant-error-log-viewer' ),
-			__( 'Source', 'performant-error-log-viewer' ),
-			__( 'Count', 'performant-error-log-viewer' ),
-			__( 'First seen', 'performant-error-log-viewer' ),
-			__( 'Last seen', 'performant-error-log-viewer' ),
-		);
-		echo '<table class="widefat striped"><caption class="screen-reader-text">' . esc_html__( 'Logged errors, newest first', 'performant-error-log-viewer' ) . '</caption><thead><tr>';
-		foreach ( $heads as $head ) {
-			echo '<th scope="col">' . esc_html( $head ) . '</th>';
-		}
-		echo '</tr></thead><tbody>';
-		foreach ( $rows as $row ) {
-			echo '<tr><td>' . esc_html( Severity::label( $row['severity'] ) ) . '</td><td>' . Escaper::html( $row['message'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
-			if ( $row['trace'] ) {
-				echo '<details><summary>' . esc_html__( 'Stack trace', 'performant-error-log-viewer' ) . '</summary><pre>' . Escaper::html( implode( "\n", $row['trace'] ) ) . '</pre></details>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
-			}
-			echo '</td><td>' . esc_html( SourceResolver::label( $row['source'] ) ) . '</td><td>' . (int) $row['count'] . '</td><td>' . Escaper::html( $row['first_seen'] ) . '</td><td>' . Escaper::html( $row['last_seen'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
-		}
-		echo '</tbody></table>';
-	}
-
-	/**
 	 * Print the "Copy for support" view: a read-only textarea, no script. Changes nothing (F9).
 	 *
 	 * @param array{source:string,path:string,folder:string,state:string} $location From Locator.
 	 */
 	private static function print_support( array $location ): void {
-		$model    = self::build( $location, TailReader::window_bytes( TailReader::DEFAULT_WINDOW ) );
+		$model    = self::build( $location, self::window_choice( array() ) );
 		$redactor = Redactor::for_site();
 		$block    = $redactor->support_block( self::site_facts( (int) $model['window'] ), self::read_facts( $model, $redactor ), 'ok' === $model['state'] ? $model['rows'] : array() );
 		echo '<h2>' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</h2>';

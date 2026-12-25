@@ -194,9 +194,10 @@ Everything below is free and complete: the free tier does the basic job (view, g
 | `Support\Redactor` | Redacts text for the support block (CORE C8) | Grouper |
 | `Output\Escaper` | One place that cleans text: invalid UTF-8, control characters, 8 KB cap, then HTML escape | none |
 | `Admin\LogScreen` | The one screen, notices, forms, admin-post handlers, capability checks | all above |
+| `Admin\FilterBar` | Prints the screen's results: the filter bar (GET form), the groups or by-plugin table, the no-match sentence and page links | Filter, Escaper |
 | `Plugin\Bootstrap` | Loads only in wp-admin; registers the menu and handlers | none |
 
-(15 components.)
+(16 components.)
 
 **Read size and parser (fixed values; defaults a nightly test may change).**
 - Window: default 1 MB, owner choices 1 MB and 4 MB, hard cap 4 MB (`perferrlog_max_window` cannot raise it above 4 MB). The reader never reads in one call more than 64 KB; it joins chunks into the window string.
