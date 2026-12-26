@@ -8,6 +8,7 @@
 namespace Performant\ErrorLogViewer\Tests;
 
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\PublicCheckView;
 use Performant\ErrorLogViewer\Setup\PublicCheck;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
@@ -105,7 +106,7 @@ class LogScreenPublicCheckTest extends WP_UnitTestCase {
 			}
 		);
 		try {
-			LogScreen::handle_check_public();
+			PublicCheckView::handle_check_public();
 		} catch ( \RuntimeException $e ) {
 			return $e->getMessage();
 		}
@@ -153,7 +154,7 @@ class LogScreenPublicCheckTest extends WP_UnitTestCase {
 		$this->login( 'administrator' );
 		$_REQUEST['_wpnonce'] = 'wrong';
 		try {
-			LogScreen::handle_check_public();
+			PublicCheckView::handle_check_public();
 			$this->fail( 'Expected wp_die.' );
 		} catch ( \WPDieException $e ) {
 			$this->assertNotEmpty( $e->getMessage() );

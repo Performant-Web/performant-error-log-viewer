@@ -7,7 +7,9 @@
 
 namespace Performant\ErrorLogViewer\Tests;
 
+use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\PublicCheckView;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
@@ -205,7 +207,7 @@ class NoLogCreatedTest extends WP_UnitTestCase {
 				$_SERVER['REQUEST_METHOD'] = 'POST';
 				$_REQUEST['_wpnonce']      = wp_create_nonce( 'perferrlog_clear' );
 				try {
-					LogScreen::handle_clear();
+					ClearView::handle_clear();
 				} catch ( \RuntimeException $e ) {
 					unset( $e ); // The redirect after clearing; the log itself may shrink, never appear or vanish.
 				}
@@ -243,7 +245,7 @@ class NoLogCreatedTest extends WP_UnitTestCase {
 				$_SERVER['REQUEST_METHOD'] = 'POST';
 				$_REQUEST['_wpnonce']      = wp_create_nonce( 'perferrlog_check_public' );
 				try {
-					LogScreen::handle_check_public();
+					PublicCheckView::handle_check_public();
 				} catch ( \RuntimeException $e ) {
 					unset( $e ); // The redirect after the check.
 				}

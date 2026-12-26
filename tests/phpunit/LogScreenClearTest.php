@@ -8,6 +8,7 @@
 namespace Performant\ErrorLogViewer\Tests;
 
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use Performant\ErrorLogViewer\Tests\Support\UnwritableStream;
 use WP_UnitTestCase;
@@ -76,7 +77,7 @@ class LogScreenClearTest extends WP_UnitTestCase {
 			}
 		);
 		try {
-			LogScreen::handle_clear();
+			ClearView::handle_clear();
 		} catch ( \RuntimeException $e ) {
 			return $e->getMessage();
 		}
@@ -154,7 +155,7 @@ class LogScreenClearTest extends WP_UnitTestCase {
 
 	private function assertDies(): void {
 		try {
-			LogScreen::handle_clear();
+			ClearView::handle_clear();
 			$this->fail( 'Expected wp_die.' );
 		} catch ( \WPDieException $e ) {
 			$this->assertNotEmpty( $e->getMessage() );

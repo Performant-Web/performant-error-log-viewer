@@ -193,7 +193,7 @@ Everything below is free and complete: the free tier does the basic job (view, g
 | `Log\Truncator` | Truncates the one file, with a lock, after the confirm | Locator |
 | `Support\Redactor` | Redacts text for the support block (CORE C8) | Grouper |
 | `Output\Escaper` | One place that cleans text: invalid UTF-8, control characters, 8 KB cap, then HTML escape | none |
-| `Admin\LogScreen` | The one screen, notices, forms, admin-post handlers, capability checks | all above |
+| `Admin\LogScreen` | The one screen, notices, forms, admin-post handlers, capability checks (parts: `SetupPanel`, `ClearView`, `PublicCheckView`, `SupportView`) | all above |
 | `Admin\FilterBar` | Prints the screen's results: the filter bar (GET form), the groups or by-plugin table, the no-match sentence and page links | Filter, Escaper |
 | `Plugin\Bootstrap` | Loads only in wp-admin; registers the menu and handlers | none |
 
@@ -236,7 +236,7 @@ No custom table, no transient, no cron, no file written.
 | `src/Setup/PublicCheck` | F6 | administrator |
 | `src/Support/Redactor` | F9 | administrator |
 | `src/Output/Escaper` | F1, F2, F9 | administrator |
-| `src/Admin/LogScreen`, `src/Plugin/Bootstrap` | F1 to F10 | administrator, editor (denied), super administrator (multisite) |
+| `src/Admin/LogScreen`, `src/Admin/SetupPanel`, `src/Admin/ClearView`, `src/Admin/PublicCheckView`, `src/Admin/SupportView`, `src/Plugin/Bootstrap` | F1 to F10 | administrator, editor (denied), super administrator (multisite) |
 
 ## 10. Performance budget
 

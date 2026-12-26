@@ -7,7 +7,9 @@
 
 namespace Performant\ErrorLogViewer\Tests;
 
+use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\PublicCheckView;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
@@ -91,7 +93,7 @@ class NoOutboundTest extends WP_UnitTestCase {
 			}
 		);
 		try {
-			LogScreen::handle_check_public();
+			PublicCheckView::handle_check_public();
 		} catch ( \RuntimeException $e ) {
 			unset( $e );
 		}
@@ -116,7 +118,7 @@ class NoOutboundTest extends WP_UnitTestCase {
 			}
 		);
 		try {
-			LogScreen::handle_clear();
+			ClearView::handle_clear();
 		} catch ( \RuntimeException $e ) {
 			unset( $e );
 		}
