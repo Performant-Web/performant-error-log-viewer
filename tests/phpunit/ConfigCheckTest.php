@@ -121,6 +121,7 @@ class ConfigCheckTest extends WP_UnitTestCase {
 		ini_set( 'display_errors', '1' ); // phpcs:ignore WordPress.PHP.IniSet -- Test.
 		$r = ConfigCheck::check();
 		$this->assertFalse( $r['checks'][3]['active'] );
+		$this->assertSame( 'display_errors is on: errors still show on pages', $r['checks'][3]['difference'] );
 	}
 
 	/**
@@ -152,9 +153,16 @@ class ConfigCheckTest extends WP_UnitTestCase {
 		$debug   = defined( 'WP_DEBUG' ) ? WP_DEBUG : null;
 		$log     = defined( 'WP_DEBUG_LOG' ) ? WP_DEBUG_LOG : null;
 		$display = defined( 'WP_DEBUG_DISPLAY' ) ? WP_DEBUG_DISPLAY : null;
+
+		$log_active     = true === $log || ( is_string( $log ) && '' !== $log );
+		$display_active = null !== $display && false === $display;
+
 		$this->assertSame( true === $debug, $r['checks'][0]['active'] );
-		$this->assertSame( true === $log || ( is_string( $log ) && '' !== $log ), $r['checks'][1]['active'] );
-		$this->assertSame( null !== $display && false === $display, $r['checks'][2]['active'] );
+		$this->assertSame( true === $debug ? '' : 'WP_DEBUG is off: WP_DEBUG_LOG has no effect', $r['checks'][0]['difference'] );
+		$this->assertSame( $log_active, $r['checks'][1]['active'] );
+		$this->assertSame( $log_active ? '' : 'WP_DEBUG_LOG is off: nothing is written to debug.log', $r['checks'][1]['difference'] );
+		$this->assertSame( $display_active, $r['checks'][2]['active'] );
+		$this->assertSame( $display_active ? '' : 'WP_DEBUG_DISPLAY is on: errors still show on pages', $r['checks'][2]['difference'] );
 	}
 
 	/**
@@ -202,6 +210,7 @@ class ConfigCheckTest extends WP_UnitTestCase {
 	public function test_constant_log_path_in_process_is_active(): void {
 		$r = $this->check_defining( 'WP_DEBUG_LOG', sys_get_temp_dir() . '/perferrlog-config-check.log' );
 		$this->assertTrue( $r['checks'][1]['active'] );
+		$this->assertSame( '', $r['checks'][1]['difference'] );
 	}
 
 	/**
@@ -237,6 +246,7 @@ class ConfigCheckTest extends WP_UnitTestCase {
 	public function test_constant_display_false_in_process_is_active(): void {
 		$r = $this->check_defining( 'WP_DEBUG_DISPLAY', false );
 		$this->assertTrue( $r['checks'][2]['active'] );
+		$this->assertSame( '', $r['checks'][2]['difference'] );
 	}
 
 	public function test_check_writes_nothing(): void {
