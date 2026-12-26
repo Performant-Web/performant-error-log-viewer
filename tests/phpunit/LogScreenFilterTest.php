@@ -161,6 +161,19 @@ class LogScreenFilterTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'source=plugin%3Ap1', html_entity_decode( $one[1] ) );
 	}
 
+	public function test_form_action_and_page_links_use_the_right_admin() {
+		$html = $this->render_for( $this->many( 120 ), array() );
+		$base = is_multisite() ? network_admin_url( 'settings.php' ) : admin_url( 'tools.php' );
+		preg_match( '/<form method="get" action="([^"]+)"/', $html, $form );
+		$this->assertSame( $base, html_entity_decode( $form[1] ) );
+		preg_match_all( '/(?:href|action)="([^"]+)"/', $html, $m );
+		$urls = array_filter( array_map( 'html_entity_decode', $m[1] ), static fn( $u ) => str_contains( $u, 'page=perferrlog' ) );
+		$this->assertNotEmpty( $urls );
+		foreach ( $urls as $url ) {
+			$this->assertStringStartsWith( $base, $url );
+		}
+	}
+
 	public function test_by_plugin_view_sums_counts_per_source() {
 		$text = file_get_contents( dirname( __DIR__ ) . '/fixtures/logs/paths.log' ) . file_get_contents( dirname( __DIR__ ) . '/fixtures/logs/repeat.log' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Test fixtures.
 		$path = LogFixtures::sparse( strlen( $text ), $text );

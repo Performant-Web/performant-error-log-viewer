@@ -129,6 +129,27 @@ class LogScreenTest extends WP_UnitTestCase {
 		$this->assertDoesNotMatchRegularExpression( '/[\x00-\x08\x0B-\x1F\x7F]/', $html );
 	}
 
+	public function test_screen_links_use_the_right_admin() {
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		if ( is_multisite() ) {
+			grant_super_admin( $user );
+		}
+		wp_set_current_user( $user );
+		$previous = (string) ini_get( 'error_log' );
+		ini_set( 'error_log', LogFixtures::copy( 'small.log' ) ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		ob_start();
+		LogScreen::render();
+		$html = (string) ob_get_clean();
+		ini_set( 'error_log', $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		$base = is_multisite() ? network_admin_url( 'settings.php' ) : admin_url( 'tools.php' );
+		preg_match_all( '/(?:href|action)="([^"]+)"/', $html, $m );
+		$urls = array_filter( array_map( 'html_entity_decode', $m[1] ), static fn( $u ) => str_contains( $u, 'page=perferrlog' ) );
+		$this->assertNotEmpty( $urls );
+		foreach ( $urls as $url ) {
+			$this->assertStringStartsWith( $base, $url );
+		}
+	}
+
 	public function test_menu_and_other_pages_cost_nothing() {
 		global $wpdb, $submenu;
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
