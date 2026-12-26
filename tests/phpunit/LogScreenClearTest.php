@@ -9,6 +9,7 @@ namespace Performant\ErrorLogViewer\Tests;
 
 use Performant\ErrorLogViewer\Admin\LogScreen;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
+use Performant\ErrorLogViewer\Tests\Support\UnwritableStream;
 use WP_UnitTestCase;
 
 /**
@@ -157,6 +158,22 @@ class LogScreenClearTest extends WP_UnitTestCase {
 			$this->fail( 'Expected wp_die.' );
 		} catch ( \WPDieException $e ) {
 			$this->assertNotEmpty( $e->getMessage() );
+		}
+	}
+
+	public function test_unwritable_log_shows_folder_whoever_runs_the_tests() {
+		$scheme = 'perferrlogunwritable';
+		stream_wrapper_register( $scheme, UnwritableStream::class );
+		try {
+			$path = $scheme . '://log';
+			ini_set( 'error_log', $path ); // phpcs:ignore WordPress.PHP.IniSet.Risky -- Test.
+			$this->assertStringContainsString( 'perferrlog_clear=not_writable', $this->press() );
+			$_GET['perferrlog_clear'] = 'not_writable';
+			$html                     = $this->screen();
+			$this->assertStringContainsString( 'not writable by the web server', $html );
+			$this->assertStringContainsString( esc_html( dirname( $path ) ), $html );
+		} finally {
+			stream_wrapper_unregister( $scheme );
 		}
 	}
 

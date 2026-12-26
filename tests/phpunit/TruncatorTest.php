@@ -9,6 +9,7 @@ namespace Performant\ErrorLogViewer\Tests;
 
 use Performant\ErrorLogViewer\Log\Truncator;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
+use Performant\ErrorLogViewer\Tests\Support\UnwritableStream;
 use WP_UnitTestCase;
 
 /**
@@ -89,6 +90,18 @@ class TruncatorTest extends WP_UnitTestCase {
 		$this->assertSame( 'not_writable', Truncator::truncate( array( 'path' => $path ) )['state'] );
 		clearstatcache();
 		$this->assertSame( $size, filesize( $path ) );
+	}
+
+	public function test_unwritable_file_is_not_writable_even_as_root() {
+		$scheme = 'perferrlogunwritable';
+		stream_wrapper_register( $scheme, UnwritableStream::class );
+		try {
+			$path = $scheme . '://log';
+				$this->assertFalse( is_writable( $path ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_is_writable -- Holds for root too: the root shortcut is for plain files only.
+			$this->assertSame( 'not_writable', Truncator::truncate( array( 'path' => $path ) )['state'] );
+		} finally {
+			stream_wrapper_unregister( $scheme );
+		}
 	}
 
 	public function test_locked_file_is_busy() {
