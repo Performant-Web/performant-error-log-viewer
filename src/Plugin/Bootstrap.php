@@ -7,7 +7,9 @@
 
 namespace Performant\ErrorLogViewer\Plugin;
 
+use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\PublicCheckView;
 
 /**
  * Registers the plugin's admin hooks. Called only for admin requests (Plugin::boot), so nothing of ours
@@ -32,7 +34,7 @@ final class Bootstrap {
 		self::$registered = true;
 		add_action( 'admin_menu', array( LogScreen::class, 'register_menu' ) );
 		add_action( 'network_admin_menu', array( LogScreen::class, 'register_network_menu' ) );
-		add_action( 'admin_post_perferrlog_clear', array( LogScreen::class, 'handle_clear' ) );
-		add_action( 'admin_post_perferrlog_check_public', array( LogScreen::class, 'handle_check_public' ) );
+		add_action( 'admin_post_perferrlog_clear', array( ClearView::class, 'handle_clear' ) );
+		add_action( 'admin_post_perferrlog_check_public', array( PublicCheckView::class, 'handle_check_public' ) );
 	}
 }

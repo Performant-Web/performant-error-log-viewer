@@ -11,14 +11,11 @@ use Performant\ErrorLogViewer\Group\Filter;
 use Performant\ErrorLogViewer\Group\Grouper;
 use Performant\ErrorLogViewer\Log\Locator;
 use Performant\ErrorLogViewer\Log\TailReader;
-use Performant\ErrorLogViewer\Log\Truncator;
 use Performant\ErrorLogViewer\Output\Escaper;
 use Performant\ErrorLogViewer\Parse\EntryParser;
 use Performant\ErrorLogViewer\Parse\Normaliser;
 use Performant\ErrorLogViewer\Parse\SourceResolver;
 use Performant\ErrorLogViewer\Setup\ConfigCheck;
-use Performant\ErrorLogViewer\Setup\PublicCheck;
-use Performant\ErrorLogViewer\Support\Redactor;
 
 /**
  * Reads nothing until the capability check has passed. Every byte of log text goes through Escaper (SPEC §6.2).
@@ -27,10 +24,7 @@ final class LogScreen {
 
 	public const SLUG = 'perferrlog';
 
-	/** Named by its fixed start: its ending differs across WordPress versions. */
-	private const STOP_LINE = "/* That's all, stop editing! */";
-
-	private const GUIDE_URL = 'https://performantweb.com/guides';
+	public const GUIDE_URL = 'https://performantweb.com/guides';
 
 	/**
 	 * Whether the current user may see the log: super administrators on a network, else administrators (SPEC §6.7).
@@ -90,23 +84,23 @@ final class LogScreen {
 		echo '<div class="wrap"><h1>' . esc_html__( 'Error Log', 'performant-error-log-viewer' ) . '</h1>';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view that changes nothing.
 		if ( isset( $_GET['perferrlog_action'] ) && 'support' === $_GET['perferrlog_action'] ) {
-			self::print_support( $location );
+			SupportView::print_support( $location );
 			echo '</div>';
 			return;
 		}
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view that changes nothing.
-		if ( isset( $_GET['perferrlog_action'] ) && 'confirm_clear' === $_GET['perferrlog_action'] && self::print_confirm_clear( $location['path'] ) ) {
+		if ( isset( $_GET['perferrlog_action'] ) && 'confirm_clear' === $_GET['perferrlog_action'] && ClearView::print_confirm_clear( $location['path'] ) ) {
 			echo '</div>';
 			return;
 		}
-		self::print_clear_result();
+		ClearView::print_clear_result();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Filter values are allow-listed by Filter::sanitize(); window_choice() checks its own nonce before saving.
 		$model = self::build( $location, self::window_choice( $_GET ), $_GET );
 		echo '<p><a href="' . esc_url( self::screen_url( array( 'perferrlog_action' => 'support' ) ) ) . '">' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</a></p>';
-		self::print_clear_offer( $model );
+		ClearView::print_clear_offer( $model );
 		self::print_model( $model );
-		self::print_public_check( (string) $model['path'] );
-		self::print_setup( ConfigCheck::check(), $model['state'] );
+		PublicCheckView::print_public_check( (string) $model['path'] );
+		SetupPanel::render( ConfigCheck::check(), $model['state'] );
 		echo '</div>';
 	}
 
@@ -278,299 +272,12 @@ final class LogScreen {
 	}
 
 	/**
-	 * Print the "Copy for support" view: a read-only textarea, no script. Changes nothing (F9).
-	 *
-	 * @param array{source:string,path:string,folder:string,state:string} $location From Locator.
-	 */
-	private static function print_support( array $location ): void {
-		$model    = self::build( $location, self::window_choice( array() ) );
-		$redactor = Redactor::for_site();
-		$block    = $redactor->support_block( self::site_facts( (int) $model['window'] ), self::read_facts( $model, $redactor ), 'ok' === $model['state'] ? $model['rows'] : array() );
-		echo '<h2>' . esc_html__( 'Copy for support', 'performant-error-log-viewer' ) . '</h2>';
-		echo '<p>' . esc_html__( 'Select all and copy this text into your support request. Email addresses, IP addresses, URLs, user names and paths outside WordPress are replaced.', 'performant-error-log-viewer' ) . '</p>';
-		echo '<p><label for="perferrlog-support">' . esc_html__( 'Support text', 'performant-error-log-viewer' ) . '</label></p>';
-		echo '<textarea readonly rows="25" class="large-text code" id="perferrlog-support">' . Escaper::textarea( $block ) . '</textarea>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::textarea.
-		echo '<p><a href="' . esc_url( self::screen_url() ) . '">' . esc_html__( 'Back to the error log', 'performant-error-log-viewer' ) . '</a></p>';
-	}
-
-	/**
-	 * Facts about the site, gathered only when the support view opens (CORE C8). No URL.
-	 *
-	 * @param int $window Read window in bytes.
-	 * @return array<string,mixed>
-	 */
-	private static function site_facts( int $window ): array {
-		global $wpdb;
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
-		$plugins = array();
-		foreach ( get_plugins() as $file => $data ) {
-			if ( is_plugin_active( $file ) ) {
-				$plugins[] = $data['Name'] . ' ' . $data['Version'];
-			}
-		}
-		$theme  = wp_get_theme();
-		$server = isset( $_SERVER['SERVER_SOFTWARE'] ) ? sanitize_text_field( wp_unslash( $_SERVER['SERVER_SOFTWARE'] ) ) : '';
-		$parts  = explode( ' ', $server );
-		return array(
-			'wp'             => get_bloginfo( 'version' ),
-			'php'            => PHP_VERSION,
-			'db'             => (string) $wpdb->db_server_info(),
-			'server'         => $parts[0],
-			'multisite'      => is_multisite(),
-			'plugin_version' => defined( 'PERFERRLOG_VERSION' ) ? PERFERRLOG_VERSION : '',
-			'window'         => $window,
-			'theme'          => $theme->get( 'Name' ) . ' ' . $theme->get( 'Version' ),
-			'plugins'        => $plugins,
-		);
-	}
-
-	/**
-	 * Facts about the log and the problems found (F9).
-	 *
-	 * @param array<string,mixed> $m        View model from build().
-	 * @param Redactor            $redactor Redactor, to make the path relative.
-	 * @return array<string,mixed>
-	 */
-	private static function read_facts( array $m, Redactor $redactor ): array {
-		$words    = array(
-			'none'          => 'no log configured',
-			'host'          => 'the host\'s error_log setting',
-			'constant_true' => 'WP_DEBUG_LOG set to true',
-			'constant_path' => 'WP_DEBUG_LOG set to a path',
-		);
-		$problems = array();
-		foreach ( ConfigCheck::check()['checks'] as $row ) {
-			if ( ! $row['active'] ) {
-				$problems[] = $row['line'] . ' is not active: ' . $row['difference'];
-			}
-		}
-		$last = PublicCheck::last( time() );
-		if ( $last ) {
-			$problems[] = 'Public check: ' . $last['state'];
-		}
-		if ( Truncator::is_large( (int) $m['size'] ) ) {
-			$problems[] = 'The log file is large. Logging left on makes it grow without end.';
-		}
-		return array(
-			'source'     => $words[ $m['source'] ] ?? (string) $m['source'],
-			'path'       => $redactor->redact( (string) $m['path'] ) . ' (' . $m['state'] . ')',
-			'size'       => $m['size'],
-			'bytes_read' => $m['bytes'],
-			'entries'    => $m['entries'],
-			'problems'   => $problems,
-		);
-	}
-
-	/**
-	 * Handle the confirmed "Clear log": truncate the one located log, then redirect with the result (F7, SPEC §6.9).
-	 */
-	public static function handle_clear(): void {
-		if ( ! self::can_view() ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to do this.', 'performant-error-log-viewer' ), '', array( 'response' => 403 ) );
-		}
-		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '';
-		if ( 'POST' !== $method ) {
-			wp_die( esc_html__( 'This action needs a POST request.', 'performant-error-log-viewer' ), '', array( 'response' => 405 ) );
-		}
-		check_admin_referer( 'perferrlog_clear' );
-		$result = Truncator::truncate( Locator::locate() ); // The path comes from the Locator, never the request (SPEC §6.6).
-		wp_safe_redirect(
-			self::screen_url(
-				array(
-					'perferrlog_clear' => $result['state'],
-					'perferrlog_bytes' => $result['bytes_removed'],
-				)
-			)
-		);
-		exit;
-	}
-
-	/**
-	 * Print the large-file notice or the plain "Clear log" link when the log has content (F7).
-	 *
-	 * @param array<string,mixed> $m View model.
-	 */
-	private static function print_clear_offer( array $m ): void {
-		$size = (int) $m['size'];
-		if ( '' === $m['path'] || $size < 1 ) {
-			return;
-		}
-		$link = '<a class="button" href="' . esc_url( self::screen_url( array( 'perferrlog_action' => 'confirm_clear' ) ) ) . '">' . esc_html__( 'Clear log', 'performant-error-log-viewer' ) . '</a>';
-		if ( Truncator::is_large( $size ) ) {
-			/* translators: %s: file size. */
-			$text = sprintf( esc_html__( 'The log file is %s. Logging left on makes it grow without end.', 'performant-error-log-viewer' ), esc_html( (string) size_format( $size, 1 ) ) );
-			self::notice( 'warning', $text . '</p><p>' . $link );
-			return;
-		}
-		echo '<p>' . $link . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
-	}
-
-	/**
-	 * Print the confirm page. Changes nothing. Returns false when there is no file to clear.
-	 *
-	 * @param string $path Log path from the Locator.
-	 */
-	private static function print_confirm_clear( string $path ): bool {
-		if ( '' === $path || ! is_file( $path ) ) {
-			return false;
-		}
-		clearstatcache( true, $path );
-		/* translators: 1: log file path, 2: file size. */
-		$text = sprintf( esc_html__( 'Clear the log file %1$s (%2$s)? It is emptied, not deleted, and its contents cannot be recovered.', 'performant-error-log-viewer' ), '<code>' . esc_html( $path ) . '</code>', esc_html( (string) size_format( (int) filesize( $path ), 1 ) ) );
-		echo '<p>' . $text . '</p>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="perferrlog_clear" />';
-		wp_nonce_field( 'perferrlog_clear' );
-		echo '<button type="submit" class="button button-primary">' . esc_html__( 'Clear log', 'performant-error-log-viewer' ) . '</button> ';
-		echo '<a href="' . esc_url( self::screen_url() ) . '">' . esc_html__( 'Cancel', 'performant-error-log-viewer' ) . '</a></form>';
-		return true;
-	}
-
-	/**
-	 * Print the notice for the state the handler redirected back with (F7).
-	 */
-	private static function print_clear_result(): void {
-		// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only display of an allow-listed state.
-		$state = isset( $_GET['perferrlog_clear'] ) ? sanitize_key( wp_unslash( $_GET['perferrlog_clear'] ) ) : '';
-		$bytes = isset( $_GET['perferrlog_bytes'] ) ? absint( wp_unslash( $_GET['perferrlog_bytes'] ) ) : 0;
-		// phpcs:enable
-		if ( 'cleared' === $state ) {
-			/* translators: %s: size removed. */
-			self::notice( 'success', sprintf( esc_html__( 'Log cleared: %s removed.', 'performant-error-log-viewer' ), esc_html( (string) size_format( $bytes, 1 ) ) ) );
-		} elseif ( 'not_writable' === $state ) {
-			$folder = Locator::locate()['folder'];
-			/* translators: %s: folder of the log file. */
-			self::notice( 'error', sprintf( esc_html__( 'The log file is not writable by the web server, so nothing was changed. Ask your host to give the web server user write access to %s.', 'performant-error-log-viewer' ), esc_html( $folder ) ) );
-		} elseif ( 'busy' === $state ) {
-			self::notice( 'error', esc_html__( 'The log file is in use, so nothing was changed. Try again in a moment.', 'performant-error-log-viewer' ) );
-		} elseif ( in_array( $state, array( 'missing', 'not_a_file', 'failed' ), true ) ) {
-			self::notice( 'error', esc_html__( 'Could not clear the log; nothing was changed.', 'performant-error-log-viewer' ) );
-		}
-	}
-
-	/**
-	 * Handle the "Check if this log is public" press: one request to the site's own URL (F6, SPEC §6.4).
-	 */
-	public static function handle_check_public(): void {
-		if ( ! self::can_view() ) {
-			wp_die( esc_html__( 'Sorry, you are not allowed to do this.', 'performant-error-log-viewer' ), '', array( 'response' => 403 ) );
-		}
-		check_admin_referer( 'perferrlog_check_public' );
-		$method = isset( $_SERVER['REQUEST_METHOD'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_METHOD'] ) ) : '';
-		if ( 'POST' !== $method ) {
-			wp_die( esc_html__( 'This action needs a POST request.', 'performant-error-log-viewer' ), '', array( 'response' => 405 ) );
-		}
-		PublicCheck::run( Locator::locate() ); // The path comes from the Locator, never the request (SPEC §6.6).
-		wp_safe_redirect( self::screen_url() );
-		exit;
-	}
-
-	/**
-	 * Print the public-check button or the outside-the-web-root sentence, then the stored result (F6).
-	 *
-	 * @param string $path Log path from the Locator, '' when there is none.
-	 */
-	private static function print_public_check( string $path ): void {
-		if ( '' === $path ) {
-			return;
-		}
-		echo '<h2>' . esc_html__( 'Is this log public?', 'performant-error-log-viewer' ) . '</h2>';
-		if ( '' === PublicCheck::url_for( $path, ABSPATH, site_url() ) ) {
-			echo '<p>' . esc_html__( 'This log is outside the web root, so it cannot be downloaded from the site.', 'performant-error-log-viewer' ) . '</p>';
-			return;
-		}
-		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="perferrlog_check_public" />';
-		wp_nonce_field( 'perferrlog_check_public' );
-		echo '<button type="submit" class="button">' . esc_html__( 'Check if this log is public', 'performant-error-log-viewer' ) . '</button></form>';
-		$last = PublicCheck::last( time() );
-		if ( $last ) {
-			self::print_public_result( $last, $path );
-		}
-	}
-
-	/**
-	 * Print the stored result as a notice, with the fix when the log is public.
-	 *
-	 * @param array{state:string,code:int,time:int,message:string} $last Stored result.
-	 * @param string                                               $path Log path.
-	 */
-	private static function print_public_result( array $last, string $path ): void {
-		/* translators: %s: time since the check, such as "5 minutes". */
-		$ago = '</p><p>' . sprintf( esc_html__( 'Checked %s ago', 'performant-error-log-viewer' ), esc_html( human_time_diff( $last['time'], time() ) ) );
-		if ( 'public' === $last['state'] ) {
-			$fix = PublicCheck::fix_lines( $path );
-			/* translators: %s: the log's URL. */
-			$html  = sprintf( esc_html__( 'Anyone can download this log from %s.', 'performant-error-log-viewer' ), esc_html( PublicCheck::url_for( $path, ABSPATH, site_url() ) ) );
-			$html .= '</p><p>' . esc_html__( 'Move it above the web root:', 'performant-error-log-viewer' ) . '</p><pre>' . esc_html( $fix['move'] ) . '</pre>';
-			$html .= '<p>' . esc_html__( 'or block it with a server rule:', 'performant-error-log-viewer' ) . '</p>';
-			$html .= '<p>Apache</p><pre>' . esc_html( $fix['apache'] ) . '</pre><p>nginx</p><pre>' . esc_html( $fix['nginx'] ) . '</pre>';
-			$html .= '<p><a href="' . esc_url( self::GUIDE_URL ) . '">' . esc_html__( 'Learn more', 'performant-error-log-viewer' ) . '</a>';
-			self::notice( 'error', $html . $ago );
-		} elseif ( 'not_public' === $last['state'] ) {
-			self::notice( 'success', esc_html__( 'Not downloadable from outside', 'performant-error-log-viewer' ) . $ago );
-		} else {
-			/* translators: %s: reason the check failed. */
-			self::notice( 'warning', sprintf( esc_html__( 'Could not check: %s', 'performant-error-log-viewer' ), esc_html( $last['message'] ) ) . $ago );
-		}
-	}
-
-	/**
-	 * Print the "Set up logging" panel (F1, F3, F8). Open while logging is off and in the two states that need setup.
-	 *
-	 * @param array<string,mixed> $check ConfigCheck::check() result.
-	 * @param string              $state Read state from build().
-	 */
-	private static function print_setup( array $check, string $state ): void {
-		$open = ! $check['logging_on'] || in_array( $state, array( 'not_configured', 'failed' ), true );
-		echo '<details class="perferrlog-setup"' . ( $open ? ' open' : '' ) . '><summary>' . esc_html__( 'Set up logging', 'performant-error-log-viewer' ) . '</summary>';
-		if ( $check['logging_on'] ) {
-			echo '<p>' . esc_html__( 'To switch logging off, change these lines in wp-config.php:', 'performant-error-log-viewer' ) . '</p>';
-			self::print_lines( $check['lines_off'] );
-			echo '<p>' . esc_html__( 'Production sites should keep logging off when not troubleshooting.', 'performant-error-log-viewer' ) . '</p>';
-		} else {
-			echo '<p>' . esc_html__( 'Paste these lines above the line', 'performant-error-log-viewer' ) . ' <code>' . esc_html( self::STOP_LINE ) . '</code> ' . esc_html__( 'in wp-config.php:', 'performant-error-log-viewer' ) . '</p>';
-			self::print_lines( $check['lines_on'] );
-			echo '<p>' . esc_html__( 'This plugin never edits wp-config.php.', 'performant-error-log-viewer' ) . '</p>';
-		}
-		self::print_checks( $check['checks'] );
-		echo '<p><a href="' . esc_url( self::GUIDE_URL ) . '">' . esc_html__( 'Learn more', 'performant-error-log-viewer' ) . '</a></p></details>';
-	}
-
-	/**
-	 * Print the lines to paste, one per line, in a preformatted block.
-	 *
-	 * @param array<int,string> $lines Fixed lines from ConfigCheck.
-	 */
-	private static function print_lines( array $lines ): void {
-		echo '<pre>' . esc_html( implode( "\n", $lines ) ) . '</pre>';
-	}
-
-	/**
-	 * Print each check: its line, a word for whether it is active, and the difference when it is not.
-	 *
-	 * @param list<array{name:string,line:string,active:bool,difference:string}> $checks From ConfigCheck.
-	 */
-	private static function print_checks( array $checks ): void {
-		echo '<ul>';
-		foreach ( $checks as $row ) {
-			$label = $row['active'] ? '<strong>' . esc_html__( 'active', 'performant-error-log-viewer' ) . '</strong>' : '<strong>' . esc_html__( 'not active', 'performant-error-log-viewer' ) . '</strong>';
-			echo '<li><code>' . esc_html( $row['line'] ) . '</code> ' . $label; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
-			if ( ! $row['active'] ) {
-				echo ': ' . esc_html( $row['difference'] );
-			}
-			echo '</li>';
-		}
-		echo '</ul>';
-	}
-
-	/**
 	 * Print an inline notice. The caller passes escaped HTML.
 	 *
 	 * @param string $type  warning, error or info.
 	 * @param string $html  Escaped content of the paragraph.
 	 */
-	private static function notice( string $type, string $html ): void {
+	public static function notice( string $type, string $html ): void {
 		echo '<div class="notice notice-' . esc_attr( $type ) . ' inline"><p>' . $html . '</p></div>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the caller.
 	}
 }

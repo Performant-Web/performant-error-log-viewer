@@ -7,7 +7,9 @@
 
 namespace Performant\ErrorLogViewer\Tests;
 
+use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\PublicCheckView;
 use WP_UnitTestCase;
 
 /**
@@ -112,9 +114,14 @@ class CapabilityTest extends WP_UnitTestCase {
 				};
 			}
 		);
-		foreach ( array( 'render', 'handle_clear', 'handle_check_public' ) as $method ) {
+		$handlers = array(
+			'render'              => array( LogScreen::class, 'render' ),
+			'handle_clear'        => array( ClearView::class, 'handle_clear' ),
+			'handle_check_public' => array( PublicCheckView::class, 'handle_check_public' ),
+		);
+		foreach ( $handlers as $method => $callable ) {
 			try {
-				LogScreen::$method();
+				$callable();
 				$this->fail( 'Expected wp_die for ' . $method );
 			} catch ( \RuntimeException $e ) {
 				$this->assertSame( 'die:403', $e->getMessage() );
