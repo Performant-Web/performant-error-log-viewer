@@ -119,6 +119,14 @@ class LogScreenPublicCheckTest extends WP_UnitTestCase {
 		return (string) ob_get_clean();
 	}
 
+	public function test_redirect_goes_to_the_right_admin() {
+		$this->login( 'administrator' );
+		$this->stub_http( 200, 'x' );
+		$location = $this->press();
+		$base     = is_multisite() ? network_admin_url( 'settings.php' ) : admin_url( 'tools.php' );
+		$this->assertStringStartsWith( 'redirect:' . $base . '?page=perferrlog', $location );
+	}
+
 	public function test_administrator_press_stores_result_and_redirects() {
 		$this->login( 'administrator' );
 		$this->stub_http( 200, "[25-Dec-2026 10:00:00 UTC] PHP Warning:  Something in /x/y.php on line 3\n" );

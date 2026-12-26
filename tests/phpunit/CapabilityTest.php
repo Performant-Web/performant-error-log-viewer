@@ -10,6 +10,8 @@ namespace Performant\ErrorLogViewer\Tests;
 use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
 use Performant\ErrorLogViewer\Admin\PublicCheckView;
+use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
+use Performant\ErrorLogViewer\Tests\Support\RecordingStream;
 use WP_UnitTestCase;
 
 /**
@@ -92,9 +94,7 @@ class CapabilityTest extends WP_UnitTestCase {
 		}
 		global $submenu;
 		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		if ( is_multisite() ) {
-			grant_super_admin( $user );
-		}
+		grant_super_admin( $user );
 		wp_set_current_user( $user );
 		$submenu['settings.php'] = array(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- A clean slate for the assertion.
 		LogScreen::register_network_menu();
@@ -106,6 +106,12 @@ class CapabilityTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'Network only.' );
 		}
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$previous                  = (string) ini_get( 'error_log' );
+		RecordingStream::$opens    = 0;
+		RecordingStream::$reads    = array();
+		RecordingStream::$returned = 0;
+		stream_wrapper_register( 'perferrlogtest', RecordingStream::class );
+		ini_set( 'error_log', 'perferrlogtest://' . LogFixtures::copy( 'small.log' ) ); // phpcs:ignore WordPress.PHP.IniSet.Risky
 		add_filter(
 			'wp_die_handler',
 			static function () {
@@ -126,7 +132,23 @@ class CapabilityTest extends WP_UnitTestCase {
 			} catch ( \RuntimeException $e ) {
 				$this->assertSame( 'die:403', $e->getMessage() );
 			}
+			$this->assertSame( 0, RecordingStream::$opens, 'The log must not be opened by ' . $method );
 		}
+		stream_wrapper_unregister( 'perferrlogtest' );
+		ini_set( 'error_log', $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky
+		LogFixtures::cleanup();
+	}
+
+	public function test_super_administrator_sees_the_screen_on_a_network() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network only.' );
+		}
+		$user = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		grant_super_admin( $user );
+		wp_set_current_user( $user );
+		ob_start();
+		LogScreen::render();
+		$this->assertStringContainsString( '<h1>Error Log</h1>', (string) ob_get_clean() );
 	}
 
 	public function test_screen_url_points_at_the_right_admin() {

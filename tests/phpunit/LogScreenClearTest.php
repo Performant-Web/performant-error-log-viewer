@@ -115,6 +115,13 @@ class LogScreenClearTest extends WP_UnitTestCase {
 		$this->assertSame( $size, filesize( $this->log ) );
 	}
 
+	public function test_redirect_goes_to_the_right_admin() {
+		$this->login( 'administrator' );
+		$location = $this->press();
+		$base     = is_multisite() ? network_admin_url( 'settings.php' ) : admin_url( 'tools.php' );
+		$this->assertStringStartsWith( 'redirect:' . $base . '?page=perferrlog', $location );
+	}
+
 	public function test_administrator_post_with_nonce_truncates_and_screen_shows_result() {
 		$size     = filesize( $this->log );
 		$location = $this->press();
