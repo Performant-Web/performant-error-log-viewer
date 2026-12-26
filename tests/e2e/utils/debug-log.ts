@@ -115,3 +115,37 @@ export function securityProbe( action: 'on' | 'off' ): void {
 			: 'rm -f wp-content/mu-plugins/perferrlog-security-probe.php'
 	);
 }
+
+const TEST_TRANSLATION = 'wp-content/languages/plugins/performant-error-log-viewer-de_DE.mo';
+
+/** A minimal gettext .mo file (no hash table; WordPress needs the header entry, so keep the '' key first) for the given msgid → msgstr pairs. */
+function buildMo( pairs: Record< string, string > ): Buffer {
+	const entries = Object.entries( pairs ).map( ( [ id, str ] ) => [ Buffer.from( id ), Buffer.from( str ) ] );
+	const count = entries.length;
+	const originalsAt = 28;
+	const translationsAt = originalsAt + count * 8;
+	let offset = translationsAt + count * 8;
+	const header = Buffer.alloc( translationsAt + count * 8 );
+	[ 0x950412de, 0, count, originalsAt, translationsAt, 0, 0 ].forEach( ( value, i ) => header.writeUInt32LE( value, i * 4 ) );
+	const strings: Buffer[] = [];
+	for ( const [ column, base ] of [ [ 0, originalsAt ], [ 1, translationsAt ] ] ) {
+		entries.forEach( ( entry, i ) => {
+			const text = entry[ column ];
+			header.writeUInt32LE( text.length, base + i * 8 );
+			header.writeUInt32LE( offset, base + i * 8 + 4 );
+			strings.push( Buffer.concat( [ text, Buffer.from( [ 0 ] ) ] ) );
+			offset += text.length + 1;
+		} );
+	}
+	return Buffer.concat( [ header, ...strings ] );
+}
+
+/** Test-only German translation of ours that translates "Error Log" (and nothing else), or removes it. */
+export function testTranslation( action: 'on' | 'off' ): void {
+	if ( 'off' === action ) {
+		testsCli( `rm -f ${ TEST_TRANSLATION }` );
+		return;
+	}
+	const base64 = buildMo( { '': 'Content-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=2; plural=(n != 1);\n', 'Error Log': 'Fehlerprotokoll' } ).toString( 'base64' );
+	testsCli( `mkdir -p wp-content/languages/plugins && echo ${ base64 } | base64 -d > ${ TEST_TRANSLATION }` );
+}
