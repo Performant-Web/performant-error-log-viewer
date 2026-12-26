@@ -54,3 +54,4 @@ require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once __DIR__ . '/Support/LogFixtures.php';
 require_once __DIR__ . '/Support/RecordingStream.php';
 require_once __DIR__ . '/Support/UnreadableStream.php';
+require_once __DIR__ . '/Support/UnwritableStream.php';
