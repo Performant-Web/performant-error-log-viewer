@@ -26,6 +26,12 @@ final class RecordingStream {
 	 */
 	public static int $returned = 0;
 	/**
+	 * Times the file was opened. A view that is refused must not open the log at all.
+	 *
+	 * @var int
+	 */
+	public static int $opens = 0;
+	/**
 	 * Underlying handle.
 	 *
 	 * @var resource
@@ -39,8 +45,12 @@ final class RecordingStream {
 	public $context;
 
 	public function stream_open( $path ) { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
+		++self::$opens;
 		$this->inner = fopen( substr( $path, strlen( 'perferrlogtest://' ) ), 'rb' );
 		return false !== $this->inner;
+	}
+	public function url_stat( $path, $flags ) { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing, Generic.CodeAnalysis.UnusedFunctionParameter
+		return @stat( substr( $path, strlen( 'perferrlogtest://' ) ) ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 	}
 	public function stream_read( $count ) { // phpcs:ignore Squiz.Commenting.FunctionComment.Missing
 		self::$reads[] = $count;
