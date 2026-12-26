@@ -15,7 +15,9 @@ use Performant\ErrorLogViewer\Log\Locator;
 final class ConfigCheck {
 
 	/**
-	 * The ini line is text for the user to paste, never called here. It is split so a source scan for ini calls does not mistake it for one.
+	 * The ini line is text for the user to paste, never called here. It is split so that
+	 * NoLogCreatedTest::test_source_never_calls_ini_set, which scans src/ for ini calls, does not mistake it for one.
+	 * That scan has no per-line ignore, so the split stays (SPEC §6.5).
 	 */
 	const INI_LINE = '@ini' . "_set( 'display_errors', 0 );";
 
