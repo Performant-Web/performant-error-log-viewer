@@ -7,6 +7,7 @@
 
 namespace Performant\ErrorLogViewer\Admin;
 
+use Performant\ErrorLogViewer\Group\Grouper;
 use Performant\ErrorLogViewer\Log\TailReader;
 use Performant\ErrorLogViewer\Output\Escaper;
 use Performant\ErrorLogViewer\Parse\Severity;
@@ -118,15 +119,40 @@ final class FilterBar {
 			if ( $row['trace'] ) {
 				echo '<details><summary>' . esc_html__( 'Stack trace', 'performant-error-log-viewer' ) . '</summary><pre>' . Escaper::html( implode( "\n", $row['trace'] ) ) . '</pre></details>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
 			}
-			echo '</td><td>' . esc_html( SourceResolver::label( $row['source'] ) ) . '</td><td>' . (int) $row['count'] . '</td><td>' . Escaper::html( $row['first_seen'] ) . '</td><td>' . Escaper::html( $row['last_seen'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
+			echo '</td><td>' . esc_html( SourceResolver::label( $row['source'] ) ) . self::caller_line( $row ) . '</td><td>' . (int) $row['count'] . '</td><td>' . Escaper::html( $row['first_seen'] ) . '</td><td>' . Escaper::html( $row['last_seen'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
 		}
 		echo '</tbody></table>';
 	}
 
 	/**
+	 * The "Called from" block under the source of a core fatal (F11); empty when there is nothing to say.
+	 *
+	 * @param array<string,mixed> $row A group.
+	 */
+	private static function caller_line( array $row ): string {
+		$state = $row['caller']['state'] ?? 'none';
+		if ( 'cut' === $state ) {
+			return '<br><span class="perferrlog-caller">' . esc_html__( 'Caller not found in the first 200 trace lines', 'performant-error-log-viewer' ) . '</span>';
+		}
+		if ( 'found' !== $state ) {
+			return '';
+		}
+		$label = Escaper::html( SourceResolver::label( $row['caller']['source'] ) );
+		$other = (int) ( $row['other_callers'] ?? 0 );
+		if ( $other > 0 ) {
+			/* translators: 1: caller label, already escaped, 2: number of other callers. */
+			$text = sprintf( esc_html( _n( 'Called from: %1$s, and %2$d other caller', 'Called from: %1$s, and %2$d other callers', $other, 'performant-error-log-viewer' ) ), $label, $other );
+		} else {
+			/* translators: %s: caller label, already escaped. */
+			$text = sprintf( esc_html__( 'Called from: %s', 'performant-error-log-viewer' ), $label );
+		}
+		return '<br><span class="perferrlog-caller">' . $text . '</span>';
+	}
+
+	/**
 	 * Print the by-plugin table: one row per source, newest first (F4).
 	 *
-	 * @param list<array<string,mixed>> $rows Output of Grouper::by_source().
+	 * @param list<array{source:array{type:string,slug:string,key?:string},via_core?:bool,count:int,groups:int,last_seen:string}> $rows Output of Grouper::by_source().
 	 */
 	private static function print_sources( array $rows ): void {
 		self::open_table(
@@ -139,7 +165,7 @@ final class FilterBar {
 			)
 		);
 		foreach ( $rows as $row ) {
-			echo '<tr><td>' . esc_html( SourceResolver::label( $row['source'] ) ) . '</td><td>' . (int) $row['count'] . '</td><td>' . (int) $row['groups'] . '</td><td>' . Escaper::html( $row['last_seen'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
+			echo '<tr><td>' . Escaper::html( Grouper::row_label( $row ) ) . '</td><td>' . (int) $row['count'] . '</td><td>' . (int) $row['groups'] . '</td><td>' . Escaper::html( $row['last_seen'] ) . '</td></tr>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaper::html.
 		}
 		echo '</tbody></table>';
 	}
