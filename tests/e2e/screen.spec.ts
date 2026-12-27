@@ -17,6 +17,19 @@ test.describe( 'Tools → Error Log', () => {
 		await expect( page.getByRole( 'columnheader', { name: 'Severity' } ) ).toBeVisible();
 	} );
 
+	test( 'a core fatal with a plugin caller says "Called from" and counts under the caller', async ( { page } ) => {
+		testsCli( `cp ${ PLUGIN_DIR }/tests/fixtures/logs/trace-core-fatal.log wp-content/debug.log` );
+		await page.goto( `/wp-admin/${ SCREEN }` );
+		// The wp_unslash() group: two core fatals, called from a theme and from acme-seo; the group names one and counts the other.
+		const coreRow = page.locator( 'table.widefat tbody tr' ).filter( { hasText: 'wp_unslash()' } ).first();
+		await expect( coreRow ).toContainText( 'WordPress core' );
+		await expect( coreRow ).toContainText( 'Called from: Theme: twentyx, and 1 other caller' );
+		await page.getByLabel( 'View', { exact: true } ).selectOption( 'sources' );
+		await page.getByRole( 'button', { name: 'Filter' } ).click();
+		// Counted under its primary caller (the newest occurrence), marked "(via core)".
+		await expect( page.getByRole( 'cell', { name: 'Theme: twentyx (via core)', exact: true } ) ).toBeVisible();
+	} );
+
 	test( 'filters by severity and keeps the filter on page 2', async ( { page } ) => {
 		// 60 distinct Fatal groups, then 10 newer Warning groups.
 		testsCli(

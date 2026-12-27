@@ -15,6 +15,7 @@ test.describe( 'Hostile log text', () => {
 		const source = await ( await page.request.get( page.url() ) ).text();
 		const body = source.slice( source.indexOf( '<table' ), source.indexOf( '</table>' ) );
 		expect( body ).toContain( '<table' );
+		expect( body ).toContain( 'Called from: Plugin:' ); // The hostile core fatal's caller line is on the page, escaped.
 		expect( body ).not.toMatch( /<script/i );
 		expect( body ).not.toMatch( /<[a-z][^>]*\sonerror\s*=/i );
 		expect( body ).not.toMatch( /[\x00-\x08\x0B-\x1F\x7F]/ );
