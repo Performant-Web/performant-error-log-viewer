@@ -8,6 +8,7 @@
 namespace Performant\ErrorLogViewer\Tests;
 
 use Performant\ErrorLogViewer\Output\Escaper;
+use Performant\ErrorLogViewer\Support\Redactor;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
@@ -105,5 +106,34 @@ class EscaperTest extends WP_UnitTestCase {
 		$out = Escaper::textarea( '</textarea>' );
 		$this->assertStringNotContainsString( '</textarea>', $out );
 		$this->assertStringContainsString( '&lt;/textarea&gt;', $out );
+	}
+
+	public function test_caller_label_in_the_support_block_has_no_raw_markup_or_control_bytes(): void {
+		$redactor = new Redactor( '/var/www/html/', array() );
+		$groups   = array(
+			array(
+				'severity'      => 'error',
+				'source'        => array(
+					'type' => 'core',
+					'slug' => 'wordpress',
+					'key'  => 'core',
+				),
+				'count'         => 1,
+				'last_seen'     => '2026-01-01 10:00:00',
+				'message'       => 'Uncaught TypeError',
+				'caller'        => array(
+					'state'  => 'found',
+					'source' => array(
+						'type' => 'plugin',
+						'slug' => "<script>alert(1)</script>\x07\x1b",
+						'key'  => 'plugin:x',
+					),
+				),
+				'other_callers' => 0,
+			),
+		);
+		$out      = Escaper::textarea( $redactor->groups_block( $groups ) );
+		$this->assertStringNotContainsString( '<', $out );
+		$this->assertDoesNotMatchRegularExpression( '/[\x00-\x08\x0B-\x1F\x7F]/', $out );
 	}
 }
