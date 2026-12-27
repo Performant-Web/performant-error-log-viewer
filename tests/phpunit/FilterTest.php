@@ -9,14 +9,21 @@ namespace Performant\ErrorLogViewer\Tests;
 
 use Performant\ErrorLogViewer\Group\Filter;
 use Performant\ErrorLogViewer\Group\Grouper;
+use Performant\ErrorLogViewer\Parse\EntryParser;
 use Performant\ErrorLogViewer\Parse\Normaliser;
 use Performant\ErrorLogViewer\Parse\SourceResolver;
+use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
 /**
  * Covers sanitising, filtering, searching and paging.
  */
 class FilterTest extends WP_UnitTestCase {
+
+	public function tear_down(): void {
+		LogFixtures::cleanup();
+		parent::tear_down();
+	}
 
 	private function filter(): Filter {
 		return new Filter( new Grouper( new Normaliser( '/var/www/html/' ), new SourceResolver( array( 'plugin' => '/p' ) ) ) );
@@ -129,6 +136,53 @@ class FilterTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $w['pages'] );
 		$this->assertCount( 10, $w['rows'] );
 		$this->assertSame( 1, $f->apply( array(), $this->args() )['pages'] );
+	}
+
+	public function test_via_core_source_keeps_the_callers_core_fatals() {
+		$grouper = new Grouper(
+			new Normaliser( '/var/www/html/' ),
+			new SourceResolver(
+				array(
+					'plugin' => '/srv/plugins',
+					'theme'  => '/var/www/html/wp-content/themes',
+					'core'   => '/var/www/html/',
+				)
+			)
+		);
+		$entries = EntryParser::parse( (string) file_get_contents( LogFixtures::copy( 'trace-core-fatal.log' ) ) )['entries']; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A temporary test file.
+		$groups  = $grouper->group( $entries );
+		$filter  = new Filter( $grouper );
+
+		$via = $filter->apply( $groups, $this->args( array( 'source' => 'via-core:plugin:acme-seo' ) ) )['rows'];
+		$this->assertNotEmpty( $via );
+		foreach ( $via as $group ) {
+			$this->assertSame( 'found', $group['caller']['state'] );
+			$this->assertSame( 'plugin:acme-seo', $group['caller']['source']['key'] );
+		}
+
+		foreach ( $filter->apply( $groups, $this->args( array( 'source' => 'core' ) ) )['rows'] as $group ) {
+			$this->assertNotSame( 'found', $group['caller']['state'] );
+		}
+		$plugin = $filter->apply( $groups, $this->args( array( 'source' => 'plugin:acme-seo' ) ) )['rows'];
+		foreach ( $plugin as $group ) {
+			$this->assertSame( 'plugin:acme-seo', $group['source']['key'] );
+		}
+
+		$s = $filter->sanitize( array( 'source' => 'via-core:plugin:acme-seo' ), $groups );
+		$this->assertSame( 'via-core:plugin:acme-seo', $s['source'] );
+		$s = $filter->sanitize( array( 'source' => 'via-core:plugin:nope' ), $groups );
+		$this->assertSame( '', $s['source'] );
+		$this->assertSame( 'sources', $filter->sanitize( array( 'view' => 'sources' ), $groups )['view'] );
+		$sources = $filter->apply(
+			$groups,
+			$this->args(
+				array(
+					'source' => 'via-core:plugin:acme-seo',
+					'view'   => 'sources',
+				)
+			)
+		);
+		$this->assertSame( 1, $sources['total'] );
 	}
 
 	public function test_sanitize() {
