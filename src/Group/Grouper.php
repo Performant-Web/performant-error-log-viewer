@@ -7,6 +7,7 @@
 
 namespace Performant\ErrorLogViewer\Group;
 
+use Performant\ErrorLogViewer\Parse\CallerResolver;
 use Performant\ErrorLogViewer\Parse\Normaliser;
 use Performant\ErrorLogViewer\Parse\Severity;
 use Performant\ErrorLogViewer\Parse\SourceResolver;
@@ -31,28 +32,52 @@ final class Grouper {
 	private SourceResolver $resolver;
 
 	/**
+	 * Caller resolver.
+	 *
+	 * @var CallerResolver
+	 */
+	private CallerResolver $callers;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param Normaliser     $normaliser Gives the group key.
-	 * @param SourceResolver $resolver   Gives the source.
+	 * @param Normaliser          $normaliser Gives the group key.
+	 * @param SourceResolver      $resolver   Gives the source.
+	 * @param CallerResolver|null $callers    Gives the caller; built from the resolver when null.
 	 */
-	public function __construct( Normaliser $normaliser, SourceResolver $resolver ) {
+	public function __construct( Normaliser $normaliser, SourceResolver $resolver, ?CallerResolver $callers = null ) {
 		$this->normaliser = $normaliser;
 		$this->resolver   = $resolver;
+		$this->callers    = $callers ?? new CallerResolver( $resolver );
+	}
+
+	/**
+	 * The label of a by_source() row; a core fatal counted under its caller says so.
+	 *
+	 * @param array{source:array{type:string,slug:string,key?:string},via_core?:bool} $row A by_source() row.
+	 */
+	public static function row_label( array $row ): string {
+		$label = SourceResolver::label( $row['source'] );
+		if ( empty( $row['via_core'] ) ) {
+			return $label;
+		}
+		/* translators: %s: plugin, theme or must-use label. */
+		return sprintf( __( '%s (via core)', 'performant-error-log-viewer' ), $label );
 	}
 
 	/**
 	 * Group entries by normalised message, newest group first.
 	 *
 	 * @param list<array{index:int,time:string,message:string,trace:list<string>,trace_cut:int}> $entries Parser entries.
-	 * @return list<array{key:string,message:string,severity:string,source:array<string,mixed>,count:int,first_seen:string,last_seen:string,newest_index:int,trace:list<string>,trace_cut:int}>
+	 * @return list<array{key:string,message:string,severity:string,source:array<string,mixed>,count:int,first_seen:string,last_seen:string,newest_index:int,trace:list<string>,trace_cut:int,caller:array{state:string,source:?array<string,mixed>},other_callers:int}>
 	 */
 	public function group( array $entries ): array {
-		$groups = array();
+		$groups  = array();
+		$callers = array();
 		foreach ( $entries as $entry ) {
 			$key = $this->normaliser->key( $entry['message'] );
 			if ( ! isset( $groups[ $key ] ) ) {
-				$groups[ $key ] = array(
+				$groups[ $key ]  = array(
 					'key'          => $key,
 					'message'      => $entry['message'],
 					'severity'     => Severity::of( $entry['message'] ),
@@ -64,6 +89,21 @@ final class Grouper {
 					'trace'        => $entry['trace'],
 					'trace_cut'    => $entry['trace_cut'],
 				);
+				$callers[ $key ] = array();
+			}
+			$caller = $this->callers->caller( $entry, $groups[ $key ]['source'] );
+			if ( 0 === $groups[ $key ]['count'] ) {
+				$groups[ $key ]['caller']        = $caller;
+				$groups[ $key ]['other_callers'] = 0;
+			}
+			if ( 'found' === $caller['state'] ) {
+				// Newest first: the first caller found is the newest one's.
+				if ( 'found' !== $groups[ $key ]['caller']['state'] ) {
+					$groups[ $key ]['caller'] = $caller;
+				}
+				$callers[ $key ][ (string) ( $caller['source']['key'] ?? '' ) ] = true;
+
+				$groups[ $key ]['other_callers'] = count( $callers[ $key ] ) - 1;
 			}
 			++$groups[ $key ]['count'];
 			// Entries run newest first, so the last one seen is the oldest.
@@ -78,15 +118,18 @@ final class Grouper {
 	 * Total groups per source, newest first.
 	 *
 	 * @param list<array<string,mixed>> $groups Output of group().
-	 * @return list<array{source:array<string,mixed>,count:int,last_seen:string,newest_index:int,groups:int}>
+	 * @return list<array{source:array<string,mixed>,count:int,last_seen:string,newest_index:int,groups:int,via_core:bool}>
 	 */
 	public function by_source( array $groups ): array {
 		$rows = array();
 		foreach ( $groups as $group ) {
-			$label = SourceResolver::label( $group['source'] );
+			$via    = 'found' === ( $group['caller']['state'] ?? '' );
+			$source = $via ? $group['caller']['source'] : $group['source'];
+			$label  = $via ? 'via-core:' . ( $source['key'] ?? '' ) : SourceResolver::label( $source );
 			if ( ! isset( $rows[ $label ] ) ) {
 				$rows[ $label ] = array(
-					'source'       => $group['source'],
+					'source'       => $source,
+					'via_core'     => $via,
 					'count'        => 0,
 					'last_seen'    => '',
 					'newest_index' => PHP_INT_MAX,

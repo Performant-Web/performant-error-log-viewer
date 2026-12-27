@@ -117,4 +117,40 @@ class GrouperTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->grouper()->group( array() ) );
 		$this->assertSame( array(), $this->grouper()->by_source( array() ) );
 	}
+
+	public function test_core_fatal_callers_and_via_core_rows() {
+		$grouper = $this->grouper();
+		$groups  = $grouper->group( $this->entries( 'trace-core-fatal.log' ) );
+		$same    = array_values( array_filter( $groups, fn( $g ) => 2 === $g['count'] ) );
+		$this->assertCount( 1, $same );
+		$this->assertSame( 'found', $same[0]['caller']['state'] );
+		$this->assertSame( 'Theme: twentyx', SourceResolver::label( $same[0]['caller']['source'] ) );
+		$this->assertSame( 1, $same[0]['other_callers'] );
+
+		$states = array_count_values( array_map( fn( $g ) => $g['caller']['state'], $groups ) );
+		$this->assertSame( 1, $states['cut'] );
+		$this->assertGreaterThanOrEqual( 1, $states['not-core'] );
+		$this->assertGreaterThanOrEqual( 2, $states['none'] );
+
+		$rows = $grouper->by_source( $groups );
+		$via  = array_values( array_filter( $rows, fn( $r ) => $r['via_core'] ) );
+		$this->assertNotEmpty( $via );
+		$labels = array_map( fn( $r ) => Grouper::row_label( $r ), $via );
+		$this->assertContains( 'Theme: twentyx (via core)', $labels );
+
+		// Entry 7 reaches the plugin through a custom plugins folder.
+		$roots  = array(
+			'plugin' => '/srv/plugins',
+			'core'   => '/var/www/html/',
+		);
+		$custom = new Grouper( new Normaliser( '/var/www/html/' ), new SourceResolver( $roots ) );
+		$crows  = $custom->by_source( $custom->group( $this->entries( 'trace-core-fatal.log' ) ) );
+		$clab   = array_map( fn( $r ) => Grouper::row_label( $r ), array_filter( $crows, fn( $r ) => $r['via_core'] ) );
+		$this->assertContains( 'Plugin: acme-seo (via core)', $clab );
+		$core = array_values( array_filter( $rows, fn( $r ) => ! $r['via_core'] && 'core' === $r['source']['type'] ) );
+		$none = array_filter( $groups, fn( $g ) => 'core' === $g['source']['type'] && 'found' !== $g['caller']['state'] );
+		$this->assertSame( array_sum( array_column( $none, 'count' ) ), $core[0]['count'] );
+		$this->assertSame( 'WordPress core', Grouper::row_label( $core[0] ) );
+		$this->assertSame( array_sum( array_column( $groups, 'count' ) ), array_sum( array_column( $rows, 'count' ) ) );
+	}
 }
