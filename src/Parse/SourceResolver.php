@@ -58,9 +58,17 @@ final class SourceResolver {
 	 */
 	public function resolve( string $message ): array {
 		$path = self::path( $message );
-		if ( null === $path ) {
-			return self::source( 'unknown', '' );
-		}
+		return null === $path ? self::source( 'unknown', '' ) : $this->resolve_path( $path );
+	}
+
+	/**
+	 * The source of one bare file path (either slash style).
+	 *
+	 * @param string $path An absolute path.
+	 * @return array{type: string, slug: string, key: string}
+	 */
+	public function resolve_path( string $path ): array {
+		$path    = str_replace( '\\', '/', $path );
 		$windows = (bool) preg_match( '~^[A-Za-z]:/~', $path );
 		$subject = $windows ? strtolower( $path ) : $path;
 		foreach ( $this->roots as $root => $type ) {
