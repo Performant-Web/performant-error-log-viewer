@@ -37,7 +37,7 @@ final class ReadmeTest extends TestCase {
 	}
 
 	public function test_messages_appear_in_readme_and_source(): void {
-		foreach ( array( 'No errors logged yet', 'Could not read the log', 'Format not recognised, showing raw lines', 'Not downloadable from outside', 'Showing the last' ) as $message ) {
+		foreach ( array( 'No errors logged yet', 'Could not read the log', 'Format not recognised, showing raw lines', 'Not downloadable from outside', 'Showing the last', 'Called from', 'Caller not found in the first 200 trace lines' ) as $message ) {
 			$this->assertStringContainsString( $message, $this->readme(), $message );
 			$this->assertStringContainsString( $message, $this->source(), $message );
 		}
