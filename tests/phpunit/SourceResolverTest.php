@@ -101,4 +101,9 @@ class SourceResolverTest extends WP_UnitTestCase {
 		$this->unix()->resolve( 'PHP Warning:  y in /var/www/html/wp-content/plugins/acme/a.php on line 3' );
 		$this->assertSame( $before, $wpdb->num_queries );
 	}
+
+	public function test_resolve_path() {
+		$this->assertSame( 'plugin:acme', $this->unix()->resolve_path( '/var/www/html/wp-content/plugins/acme/a.php' )['key'] );
+		$this->assertSame( 'core', $this->unix()->resolve_path( '/var/www/html/wp-includes/a.php' )['key'] );
+	}
 }
