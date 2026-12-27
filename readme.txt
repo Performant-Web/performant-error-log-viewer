@@ -16,6 +16,7 @@ A page shows a white screen or "critical error", or a feature quietly fails. Wor
 It finds the log PHP writes to (your debug.log, WP_DEBUG_LOG or the host's error_log) and shows the end of it, newest first. You can:
 
 * See errors grouped by message, or by plugin, theme or core.
+* For an error inside WordPress core, see which plugin, theme or must-use plugin called into core, read from the error's stack trace.
 * Filter by severity and source, and search the text.
 * See the lines that switch logging on or off, and whether each is active.
 * Check, when you ask, whether the log is public.
@@ -76,7 +77,7 @@ The lines are not in PHP's usual format, so they are shown as they are, without 
 
 = Why does it say WordPress core when a plugin caused it? =
 
-In version 0.1 the source is the first file path in the error. An error inside core called from a plugin is shown as WordPress core, with its trace.
+The source stays "WordPress core", because that is where the error happened. When a plugin, theme or must-use plugin called into core, a "Called from: …" line under the source names the first one in the trace. If the trace is longer than the part the screen keeps, the line says "Caller not found in the first 200 trace lines" instead. The caller is who called into core, not proof that the caller is at fault.
 
 = Does it work on multisite? =
 
