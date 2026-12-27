@@ -22,6 +22,7 @@ namespace Performant\ErrorLogViewer\Tests\Support;
  * - memory.log: memory exhaustion errors with different byte numbers.
  * - repeat.log: one warning 300 times, different timestamps; request id and trace line differ on continuation lines only.
  * - unknown-format.log: no recognisable header.
+ * - trace-core-fatal.log: 10 core fatals (F11): callers in a plugin, a theme, a must-use plugin; no caller; no trace; a 230-frame trace; Windows paths; a custom plugin folder.
  *
  * Every file goes under get_temp_dir(); nothing under wp-content.
  */
