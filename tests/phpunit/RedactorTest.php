@@ -93,6 +93,92 @@ class RedactorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'Stack trace:', $text );
 	}
 
+	/**
+	 * One group of the given caller state, built from a core fatal with no trace text in its line.
+	 *
+	 * @param array<string,mixed> $caller Caller result: state and source.
+	 * @param int                 $other  Other callers of the group.
+	 */
+	private function core_group( array $caller, int $other = 0 ): array {
+		$groups = $this->groups( array( 'repeat.log' ) );
+
+		$groups[0]['source']        = array(
+			'type' => 'core',
+			'slug' => 'wordpress',
+			'key'  => 'core',
+		);
+		$groups[0]['message']       = 'Uncaught TypeError: wp_unslash(): Argument #1 must be of type array';
+		$groups[0]['caller']        = $caller;
+		$groups[0]['other_callers'] = $other;
+		return $groups;
+	}
+
+	public function test_group_line_names_the_caller_of_a_core_fatal() {
+		$r      = new Redactor( '/var/www/html/', array() );
+		$groups = $this->core_group(
+			array(
+				'state'  => 'found',
+				'source' => array(
+					'type' => 'plugin',
+					'slug' => 'acme-seo',
+					'key'  => 'plugin:acme-seo',
+				),
+			)
+		);
+
+		$line = explode( "\n", $r->groups_block( $groups, 1 ) )[0];
+		$this->assertStringContainsString( ' | WordPress core, called from Plugin: acme-seo | ', $line );
+		$this->assertCount( 5, explode( ' | ', $line, 5 ) );
+	}
+
+	public function test_group_line_counts_other_callers() {
+		$r      = new Redactor( '/var/www/html/', array() );
+		$caller = array(
+			'state'  => 'found',
+			'source' => array(
+				'type' => 'plugin',
+				'slug' => 'acme-seo',
+				'key'  => 'plugin:acme-seo',
+			),
+		);
+
+		$one = explode( "\n", $r->groups_block( $this->core_group( $caller, 1 ), 1 ) )[0];
+		$two = explode( "\n", $r->groups_block( $this->core_group( $caller, 2 ), 1 ) )[0];
+		$this->assertStringContainsString( 'called from Plugin: acme-seo and 1 other | ', $one );
+		$this->assertStringContainsString( 'called from Plugin: acme-seo and 2 others | ', $two );
+	}
+
+	public function test_caller_label_is_redacted() {
+		$r      = new Redactor( '/var/www/html/', array() );
+		$groups = $this->core_group(
+			array(
+				'state'  => 'found',
+				'source' => array(
+					'type' => 'plugin',
+					'slug' => 'user@example.com',
+					'key'  => 'plugin:user@example.com',
+				),
+			)
+		);
+
+		$line = explode( "\n", $r->groups_block( $groups, 1 ) )[0];
+		$this->assertStringContainsString( 'called from Plugin: [email] | ', $line );
+		$this->assertStringNotContainsString( 'example.com', $line );
+	}
+
+	public function test_groups_without_a_found_caller_keep_the_v01_line() {
+		$r = new Redactor( '/var/www/html/', array() );
+		foreach ( array( 'none', 'cut', 'not-core' ) as $state ) {
+			$caller = array(
+				'state'  => $state,
+				'source' => null,
+			);
+			$line   = explode( "\n", $r->groups_block( $this->core_group( $caller, 1 ), 1 ) )[0];
+			$this->assertMatchesRegularExpression( '/ \| WordPress core \| \d+x \| last seen /', $line, $state );
+			$this->assertStringNotContainsString( 'called from', $line, $state );
+		}
+	}
+
 	public function test_empty() {
 		$r = new Redactor( '/var/www/html/', array() );
 		$this->assertSame( 'No errors in the part of the log read.', $r->groups_block( array() ) );

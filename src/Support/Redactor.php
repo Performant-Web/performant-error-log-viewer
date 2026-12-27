@@ -103,13 +103,34 @@ final class Redactor {
 			$lines[] = sprintf(
 				'%s | %s | %dx | last seen %s | %s',
 				Severity::label( (string) $group['severity'] ),
-				SourceResolver::label( $group['source'] ),
+				$this->source_column( $group ),
 				(int) $group['count'],
 				$group['last_seen'],
 				$message
 			);
 		}
 		return implode( "\n", $lines );
+	}
+
+	/**
+	 * The source column of a group line; a core fatal with a found caller names the caller (SPEC §8 F11).
+	 *
+	 * The caller label is redacted like the message: a folder name can hold an email-like or IP-like text.
+	 *
+	 * @param array<string,mixed> $group Grouper group.
+	 */
+	private function source_column( array $group ): string {
+		$label  = SourceResolver::label( $group['source'] );
+		$caller = $group['caller'] ?? array();
+		if ( 'found' !== ( $caller['state'] ?? '' ) || empty( $caller['source'] ) ) {
+			return $label;
+		}
+		$text  = $this->redact( SourceResolver::label( $caller['source'] ) );
+		$other = (int) ( $group['other_callers'] ?? 0 );
+		if ( $other > 0 ) {
+			$text .= 1 === $other ? ' and 1 other' : ' and ' . $other . ' others';
+		}
+		return $label . ', called from ' . $text;
 	}
 
 	/**
