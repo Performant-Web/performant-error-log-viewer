@@ -7,6 +7,7 @@
 
 namespace Performant\ErrorLogViewer\Tests;
 
+use Performant\ErrorLogViewer\Parse\EntryParser;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
@@ -21,10 +22,20 @@ class LogFixturesTest extends WP_UnitTestCase {
 	}
 
 	public function test_every_fixture_exists() {
-		$names = array( 'small', 'trace-xdebug', 'trace-throwable', 'no-timestamp', 'iso-time', 'crlf', 'hostile', 'paths', 'memory', 'repeat', 'unknown-format' );
+		$names = array( 'small', 'trace-xdebug', 'trace-throwable', 'no-timestamp', 'iso-time', 'crlf', 'hostile', 'paths', 'memory', 'repeat', 'unknown-format', 'trace-core-fatal' );
 		foreach ( $names as $name ) {
 			$this->assertFileExists( dirname( __DIR__ ) . "/fixtures/logs/{$name}.log" );
 		}
+	}
+
+	public function test_core_fatal_fixture_parses_to_ten_entries_with_the_expected_traces() {
+		$text = (string) file_get_contents( LogFixtures::copy( 'trace-core-fatal.log' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A temporary test file.
+		$r    = EntryParser::parse( $text );
+		$this->assertCount( 10, $r['entries'] );
+		// The parser lists newest first: file entry k (oldest first) is at index 10 - k.
+		$this->assertSame( array(), $r['entries'][5]['trace'] ); // File entry 5: core fatal, no trace.
+		$this->assertCount( 200, $r['entries'][4]['trace'] ); // File entry 6: 230-frame trace.
+		$this->assertGreaterThan( 0, $r['entries'][4]['trace_cut'] );
 	}
 
 	public function test_crlf_has_crlf() {
