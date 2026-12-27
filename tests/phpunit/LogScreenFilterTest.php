@@ -117,6 +117,18 @@ class LogScreenFilterTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Undefined variable', $html );
 	}
 
+	public function test_source_drop_down_lists_via_core_callers() {
+		$text = '[01-Jan-2026 10:00:00 UTC] PHP Fatal error:  Uncaught TypeError: wp_unslash(): Argument #1 must be of type array in ' . ABSPATH . "wp-includes/formatting.php:100\n"
+			. "Stack trace:\n"
+			. '#0 ' . ABSPATH . "wp-includes/formatting.php(120): wp_unslash()\n"
+			. '#1 ' . WP_PLUGIN_DIR . "/acme-seo/acme-seo.php(42): do_action()\n"
+			. "#2 {main}\n"
+			. '  thrown in ' . ABSPATH . "wp-includes/formatting.php on line 100\n";
+		$html = $this->render_for( LogFixtures::sparse( strlen( $text ), $text ), array() );
+		$this->assertStringContainsString( 'value="via-core:plugin:acme-seo"', $html );
+		$this->assertStringContainsString( 'Plugin: acme-seo (via core)', $html );
+	}
+
 	public function test_no_match_says_so_with_read_size() {
 		$path = LogFixtures::sparse( strlen( self::MIXED ), self::MIXED );
 		$html = $this->render_for( $path, array( 's' => 'nothing like this' ) );

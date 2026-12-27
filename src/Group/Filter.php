@@ -56,7 +56,7 @@ final class Filter {
 		$source = $value( 'source' );
 		$keys   = array();
 		foreach ( $groups as $group ) {
-			$keys[ $group['source']['key'] ] = true;
+			$keys[ self::source_key( $group ) ] = true;
 		}
 		if ( '' === $source || ! isset( $keys[ $source ] ) ) {
 			$source = '';
@@ -107,6 +107,19 @@ final class Filter {
 	}
 
 	/**
+	 * The source filter key of a group (SPEC §8 F11): a core fatal with a found caller is under that caller.
+	 *
+	 * @param array<string,mixed> $group One group.
+	 */
+	public static function source_key( array $group ): string {
+		$caller = $group['caller']['source']['key'] ?? '';
+		if ( 'found' === ( $group['caller']['state'] ?? '' ) && '' !== $caller ) {
+			return 'via-core:' . (string) $caller;
+		}
+		return (string) $group['source']['key'];
+	}
+
+	/**
 	 * Whether a group passes severity, source and search.
 	 *
 	 * @param array<string,mixed> $group    One group.
@@ -122,7 +135,7 @@ final class Filter {
 				return false;
 			}
 		}
-		if ( '' !== $source && $group['source']['key'] !== $source ) {
+		if ( '' !== $source && self::source_key( $group ) !== $source ) {
 			return false;
 		}
 		if ( '' === $search ) {

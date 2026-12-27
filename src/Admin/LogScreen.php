@@ -244,7 +244,17 @@ final class LogScreen {
 	private static function source_options( array $groups ): array {
 		$options = array();
 		foreach ( $groups as $group ) {
-			$options[ (string) $group['source']['key'] ] = SourceResolver::label( $group['source'] );
+			$key = Filter::source_key( $group );
+			if ( $key !== (string) $group['source']['key'] ) {
+				$options[ $key ] = Grouper::row_label(
+					array(
+						'source'   => $group['caller']['source'],
+						'via_core' => true,
+					)
+				);
+				continue;
+			}
+			$options[ $key ] = SourceResolver::label( $group['source'] );
 		}
 		asort( $options );
 		return $options;
