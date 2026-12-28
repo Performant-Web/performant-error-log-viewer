@@ -94,6 +94,14 @@ When you press "Check if this log is public", the plugin requests the log's URL 
 == Changelog ==
 
 = 0.1.0 =
-* In development.
-* Uninstall removes the plugin's option (on every site of a network) and its user settings. It never removes the log file or wp-config.php.
-* Filter bar on the Error Log screen: severity, source, search, a "By plugin" view and a 1 MB or 4 MB read size, with page links that keep the filter.
+* First release.
+* Read the end of your PHP error log in wp-admin, under Tools → Error Log (on multisite, Network Admin → Settings → Error Log). Only the last 1 MB is read, or 4 MB if you choose it.
+* Errors are grouped by message, with a count and the first and last time each was seen, newest first.
+* Each error shows its source: a plugin, a theme, a must-use plugin or WordPress core.
+* For an error inside WordPress core, a "Called from" line names the plugin, theme or must-use plugin that called into core, read from the stack trace.
+* Filter by severity and by source, search the text, and see the errors totalled by plugin.
+* The setup panel shows which file is being read and the four lines that switch logging on or off, each marked active or not active. The plugin never edits wp-config.php.
+* "Check if this log is public" tells you whether anyone can download the log, and shows how to stop them.
+* "Clear log" empties the log file after you confirm. The file is emptied, not deleted.
+* "Copy for support" makes a text block with no email address, IP address, URL or username.
+* Uninstalling removes the plugin's option (on every site of a network) and its user settings. It never removes the log file or wp-config.php.
