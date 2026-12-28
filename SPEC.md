@@ -7,7 +7,7 @@
 | Slug | `performant-error-log-viewer` (free on WordPress.org: not confirmed, the plugin URL redirected to search when checked 2026-12-25; recheck before submission) |
 | Status | approved 2026-12-25 |
 | Category | site-health-performance |
-| Last updated | 2026-12-26 (v0.2 added) |
+| Last updated | 2026-12-28 (F11, who called core, is in v0.1.0) |
 | Minimum versions | WordPress 6.8, PHP 8.0 (factory `research/PRODUCTION_PROFILE.md`) |
 | Research | factory `research/performant-error-log-viewer.md` (figures of 2026-12-25) |
 | Prefix | `perferrlog_` (options, hooks); namespace `Performant\ErrorLogViewer`; admin-post actions `perferrlog_*`; no REST route in v0.1 |
@@ -70,7 +70,7 @@ Query Monitor (200,000+) shows errors for the current request only, not a histor
 | Database errors | v0.1 where WordPress writes them into the PHP log (lines starting `WordPress database error`); no separate database log | F1 |
 | JavaScript errors | Not doing: needs a script on the front end, against §10 | none |
 | Group by message and by plugin (not in their description) | v0.1 | F4 |
-| Name the plugin or theme that called into core on a fatal (not in their description) | **v0.2**: reads the trace of the entry; the plugin is shown beside "WordPress core", not instead of it | F11 |
+| Name the plugin or theme that called into core on a fatal (not in their description) | **yes**: reads the trace of the entry; the plugin is shown beside "WordPress core", not instead of it | F11 |
 
 ## 5. Search keywords
 
@@ -116,7 +116,7 @@ Everything below is free and complete: the free tier does the basic job (view, g
 | Copy for support (redacted) | yes |
 | One own log through a removable must-use file | no, later (§15.2) |
 | Email or chat alerts, multisite roll-up | no |
-| **v0.2:** Name the plugin, theme or must-use plugin that called into core on a fatal, from the trace | **v0.2**, yes (F11) |
+| Name the plugin, theme or must-use plugin that called into core on a fatal, from the trace | yes (F11) |
 
 **Not doing (v1), and why:** no JavaScript error capture (needs front-end code); no real-time tail (a screen that polls adds requests to a failing site); no editing of `wp-config.php` (a bad write takes the site down; many hosts forbid it); no dashboard widget (it would load on every dashboard visit); no export of raw log lines (privacy).
 
@@ -147,7 +147,7 @@ Everything below is free and complete: the free tier does the basic job (view, g
    - [ ] Given two messages that differ only in the allocated byte count of a memory error, then they form one group (normalisation rules, §9).
    - [ ] Given an entry whose first path is under `wp-content/plugins/acme-seo/`, then its source is "Plugin: acme-seo"; under `themes/x/`, "Theme: x"; under `mu-plugins/`, "Must-use: file"; under `wp-includes/` or `wp-admin/`, "WordPress core"; otherwise "Unknown".
    - [ ] Given a custom content folder (`WP_CONTENT_DIR`, `WP_PLUGIN_DIR` set elsewhere) or Windows backslash paths, then attribution still works.
-   - [ ] Given a fatal inside core called from a plugin, then the source is "WordPress core" and the trace is shown with it (we do not guess the caller in v0.1).
+   - [ ] Given a fatal inside core called from a plugin, then the source is "WordPress core" and the trace is shown with it (the caller is named by F11).
    - [ ] Given the owner picks "by plugin", then groups are summed per source with a count and the newest time.
 5. **F5. Filter and search.**
    - [ ] Given a mixed log, when the owner picks Fatal, then only fatal and parse errors show; Warning, Notice, Deprecated and Other work the same way.
@@ -175,7 +175,7 @@ Everything below is free and complete: the free tier does the basic job (view, g
    - [ ] Given a trace, then no trace lines are included.
 10. **F10. Empty, loading and error states.**
     - [ ] Given any state in F1 to F9, then the screen shows text a screen reader can follow, with no colour-only meaning (severity has a word).
-11. **F11. Who called core (v0.2).** Administrator sees a core fatal → the screen also names the plugin, theme or must-use plugin whose code called into core. This closes the F4 line "we do not guess the caller in v0.1"; v0.1 behaviour is unchanged until this ships.
+11. **F11. Who called core.** Administrator sees a core fatal → the screen also names the plugin, theme or must-use plugin whose code called into core. It is in v0.1.0 and is the caller that the F4 line used to leave unnamed.
     - [ ] Given a fatal whose first path is under `wp-includes/` or `wp-admin/` and whose trace has frames (`#0 path(line): call` or `PHP   N. call() path:line`), then the source stays "WordPress core" and a second line reads "Called from: Plugin: acme-seo", taken from the first frame, counting from the top of the trace, whose path is under a plugin, theme or must-use folder.
     - [ ] Given frames inside core first and then a plugin frame, then core frames and `[internal function]` frames are skipped, and the first non-core frame names the caller.
     - [ ] Given a trace with only core frames, or no trace, then no "Called from" line is shown and nothing is guessed (empty state; the source is "WordPress core" as in F4).
@@ -211,13 +211,13 @@ Everything below is free and complete: the free tier does the basic job (view, g
 | `Admin\FilterBar` | Prints the screen's results: the filter bar (GET form), the groups or by-plugin table, the no-match sentence and page links | Filter, Escaper |
 | `Plugin\Bootstrap` | Loads only in wp-admin; registers the menu and handlers | none |
 
-**v0.2 adds one component:**
+**F11 adds one component:**
 
 | Component | Responsibility | Depends on |
 | --- | --- | --- |
-| `Parse\CallerResolver` (**v0.2**) | For an entry whose source is core, walks its trace frames from the top, skips core and internal frames, and returns the first plugin, theme or must-use source (using `SourceResolver`'s rules); reports "none" or "cut" | EntryParser, SourceResolver |
+| `Parse\CallerResolver` (F11) | For an entry whose source is core, walks its trace frames from the top, skips core and internal frames, and returns the first plugin, theme or must-use source (using `SourceResolver`'s rules); reports "none" or "cut" | EntryParser, SourceResolver |
 
-`Group\Grouper` and `Group\Filter` read the caller when present; `Admin\FilterBar` prints it. No other component changes its job. (16 components in v0.1; 17 with v0.2.)
+`Group\Grouper` and `Group\Filter` read the caller when present; `Admin\FilterBar` prints it. No other component changes its job.
 
 **Read size and parser (fixed values; defaults a nightly test may change).**
 - Window: default 1 MB, owner choices 1 MB and 4 MB, hard cap 4 MB (`perferrlog_max_window` cannot raise it above 4 MB). The reader never reads in one call more than 64 KB; it joins chunks into the window string.
@@ -229,7 +229,7 @@ Everything below is free and complete: the free tier does the basic job (view, g
 
 **Group key (Normaliser).** The first line of the entry, without timestamp, then: the WordPress folder prefix removed from paths; backslashes turned to slashes; the numbers in `Allowed memory size of N bytes exhausted (tried to allocate N bytes)` replaced by `N`; hexadecimal addresses `0x...` and object ids `#N` replaced by `#`; runs of spaces collapsed. Line numbers in `on line N` are kept: a different line is a different error. Rules are a list in one file, each with a fixture.
 
-**Caller (CallerResolver, v0.2).** Frames are read from the entry's own stored trace lines (at most 200), top first. A frame path is the text before `(line)` in `#N path(line): call`, or the path before `:line` in an xdebug line. A frame counts as core when its path is under `wp-includes/` or `wp-admin/` (matched on `ABSPATH`); `[internal function]` has no path and is skipped. The first remaining frame is matched with the SourceResolver rules; if it matches none (for example `ABSPATH` files outside core), keep looking. No query, no file read, no plugin name lookup. The group key does not change.
+**Caller (CallerResolver, F11).** Frames are read from the entry's own stored trace lines (at most 200), top first. A frame path is the text before `(line)` in `#N path(line): call`, or the path before `:line` in an xdebug line. A frame counts as core when its path is under `wp-includes/` or `wp-admin/` (matched on `ABSPATH`); `[internal function]` has no path and is skipped. The first remaining frame is matched with the SourceResolver rules; if it matches none (for example `ABSPATH` files outside core), keep looking. No query, no file read, no plugin name lookup. The group key does not change.
 
 **Source (SourceResolver).** The first absolute path in the first line (after `in `), matched against `WP_PLUGIN_DIR`, `WPMU_PLUGIN_DIR`, the theme root and `ABSPATH` (never a hard-coded `wp-content`). Folder name is the label; no plugin name lookup, so no extra queries.
 
@@ -258,7 +258,7 @@ No custom table, no transient, no cron, no file written.
 | `src/Setup/PublicCheck` | F6 | administrator |
 | `src/Support/Redactor` | F9 | administrator |
 | `src/Output/Escaper` | F1, F2, F9 | administrator |
-| **v0.2:** `src/Parse/CallerResolver`; `src/Group/*`, `src/Support/Redactor`, `src/Output/Escaper` and `src/Admin/*` also serve F11 | F11 | administrator, editor (denied), super administrator (multisite) |
+| `src/Parse/CallerResolver`; `src/Group/*`, `src/Support/Redactor`, `src/Output/Escaper` and `src/Admin/*` also serve F11 | F11 | administrator, editor (denied), super administrator (multisite) |
 | `src/Admin/LogScreen`, `src/Admin/SetupPanel`, `src/Admin/ClearView`, `src/Admin/PublicCheckView`, `src/Admin/SupportView`, `src/Plugin/Bootstrap` | F1 to F10 | administrator, editor (denied), super administrator (multisite) |
 
 ## 10. Performance budget
@@ -271,7 +271,7 @@ No custom table, no transient, no cron, no file written.
 | Our screen, 4 MB window | ≤ 40 MB peak memory added | same test |
 | Our screen time, 2 GB file | ≤ 500 ms for a 1 MB window; recorded nightly, not a PR gate | nightly run on the large fixture |
 | Background work | none | no cron event registered; a test |
-| **v0.2:** caller lookup (F11), 1 MB window | no new query, no new file read; ≤ +1 MB peak memory and ≤ +20 ms over the same screen without it, for 2,000 entries | same memory test and the nightly large fixture; recorded, then judged |
+| caller lookup (F11), 1 MB window | no new query, no new file read; ≤ +1 MB peak memory and ≤ +20 ms over the same screen without it, for 2,000 entries | same memory test and the nightly large fixture; recorded, then judged |
 
 Memory and time numbers are starting values, not measured; the first measured run may change them, with the reason in the PR.
 
@@ -286,7 +286,7 @@ Memory and time numbers are starting values, not measured; the first measured ru
 
 ## 12. Tests that prove it
 
-Fixtures in `tests/fixtures/logs/`: `small.log` (5 entries); `trace-xdebug.log` (`PHP Stack trace:` blocks); `trace-throwable.log` (`Stack trace:` with `#0`); `no-timestamp.log`; `iso-time.log`; `crlf.log`; `hostile.log` (script tags, ANSI escapes, invalid UTF-8, a 3 MB line); `paths.log` (plugin, theme, mu-plugin, core, custom content folder, Windows paths); `memory.log` (memory errors differing in bytes); `repeat.log` (300 repeats); `unknown-format.log`; v0.2 adds `trace-core-fatal.log` (a core fatal called from a plugin, a theme and a must-use plugin; core-only frames; no trace; a 200-line trace with no plugin frame; Windows paths). The 2 GB file is built in the test by `ftruncate` (sparse), then a known tail is written.
+Fixtures in `tests/fixtures/logs/`: `small.log` (5 entries); `trace-xdebug.log` (`PHP Stack trace:` blocks); `trace-throwable.log` (`Stack trace:` with `#0`); `no-timestamp.log`; `iso-time.log`; `crlf.log`; `hostile.log` (script tags, ANSI escapes, invalid UTF-8, a 3 MB line); `paths.log` (plugin, theme, mu-plugin, core, custom content folder, Windows paths); `memory.log` (memory errors differing in bytes); `repeat.log` (300 repeats); `unknown-format.log`; F11 adds `trace-core-fatal.log` (a core fatal called from a plugin, a theme and a must-use plugin; core-only frames; no trace; a 200-line trace with no plugin frame; Windows paths). The 2 GB file is built in the test by `ftruncate` (sparse), then a known tail is written.
 
 | Pain # / flow # | Test (type, file) | Passes when |
 | --- | --- | --- |
@@ -306,10 +306,10 @@ Fixtures in `tests/fixtures/logs/`: `small.log` (5 entries); `trace-xdebug.log` 
 | P6, F6 | PHPUnit `PublicCheckTest` with a stubbed response | 200 text → warn; 403, 404, redirect → ok; outside web root → no request |
 | P3, §14 | Playwright `lifecycle.spec` | deactivate and delete leave no option, meta or file |
 | F8 | PHPUnit `FailureTest` | forced throw shows the message, not a fatal |
-| **v0.2** F11 | PHPUnit `CallerResolverTest` on `trace-core-fatal.log` | each F11 line: caller found, core and internal frames skipped, none, cut at 200, Windows and custom folders |
-| **v0.2** F11, F4 | PHPUnit `GrouperTest` and `FilterTest` extended | one group for two callers; "N other callers"; by-plugin "(via core)"; v0.1 results unchanged on every v0.1 fixture |
-| **v0.2** F11, §6.2, §6.10 | PHPUnit `EscaperTest` and `RedactorTest` extended; Playwright `hostile-log.spec` extended | hostile trace text reaches the page only escaped; support block has the caller's folder name and no trace line |
-| **v0.2** F11 | Playwright `screen.spec` extended | a core fatal with a plugin caller shows "Called from"; axe has no serious issue |
+| F11 | PHPUnit `CallerResolverTest` on `trace-core-fatal.log` | each F11 line: caller found, core and internal frames skipped, none, cut at 200, Windows and custom folders |
+| F11, F4 | PHPUnit `GrouperTest` and `FilterTest` extended | one group for two callers; "N other callers"; by-plugin "(via core)"; v0.1 results unchanged on every v0.1 fixture |
+| F11, §6.2, §6.10 | PHPUnit `EscaperTest` and `RedactorTest` extended; Playwright `hostile-log.spec` extended | hostile trace text reaches the page only escaped; support block has the caller's folder name and no trace line |
+| F11 | Playwright `screen.spec` extended | a core fatal with a plugin caller shows "Called from"; axe has no serious issue |
 | F1, F7, F10 | Playwright `screen.spec` as administrator | main flow, empty and unreadable states, clear with confirm; axe has no serious issue |
 
 Edge cases to test: empty file; file of one byte; no trailing newline; window cut inside a multi-byte character; entry with 5,000 trace lines; 2,000-entry cap; duplicate timestamps; log rotated while read; file replaced by a directory; symlink; `error_log` set to `syslog` (not a file: say so); `open_basedir` blocking the path; multisite.
@@ -334,11 +334,11 @@ Edge cases to test: empty file; file of one byte; no trailing newline; window cu
 3. **Format of host logs.** Only the PHP default and ISO 8601 header formats are supported. The share of sites with other formats is unknown; the raw-lines fallback covers them. *The developer, after the first fixtures from real logs.*
 4. **Attribution of a core fatal caused by a plugin.** v0.1 says "WordPress core". Whether reading the first plugin frame of the trace is reliable is untested. *The developer, as a later issue.*
 5. **Memory and time budgets** in §10 are starting values. *The developer, after the first measured run.*
-6. **Caller of a core fatal (v0.2).** Whether the first non-core frame is the plugin at fault (and not a plugin that only passes a hook through) is untested. F11 words it as "Called from", never "caused by". The developer checks it on the first real traces and, if it is misleading, changes the wording before release. *The developer.*
+6. **Caller of a core fatal (F11).** Whether the first non-core frame is the plugin at fault (and not a plugin that only passes a hook through) is untested. F11 words it as "Called from", never "caused by". The developer checks it on the first real traces and, if it is misleading, changes the wording before release. *The developer.*
 
 ## 16. Sources
 
-- v0.2 (F11) rests on §15.4 and on this file only; no new outside source was read.
+- F11 rests on §15.4 and on this file only; no new outside source was read.
 - Research: factory `research/performant-error-log-viewer.md`, 2026-12-25 (WordPress.org plugin API, searches listed there).
 - [Debugging in WordPress](https://developer.wordpress.org/advanced-administration/debug/debug-wordpress/) for `WP_DEBUG`, `WP_DEBUG_LOG`, `WP_DEBUG_DISPLAY` and the default `debug.log` location. Not re-fetched for this draft; the developer rechecks the constants and the default path before the readme.
 - Plugin pages in §4, read through the WordPress.org API on 2026-12-25.
