@@ -11,7 +11,7 @@ use Performant\ErrorLogViewer\Group\Grouper;
 use Performant\ErrorLogViewer\Parse\EntryParser;
 use Performant\ErrorLogViewer\Parse\Normaliser;
 use Performant\ErrorLogViewer\Parse\SourceResolver;
-use Performant\ErrorLogViewer\Tests\Support\RecordingStream;
+use Performant\ErrorLogViewer\Tests\Support\FileOpenCounter;
 use WP_UnitTestCase;
 
 /**
@@ -25,10 +25,21 @@ class CallerBudgetTest extends WP_UnitTestCase {
 	private const ENTRY = "[01-Jan-2026 10:00:00 UTC] PHP Fatal error:  Uncaught TypeError: wp_unslash(): Argument #1 must be of type array, string given in /var/www/html/wp-includes/formatting.php:100\nStack trace:\n#0 /var/www/html/wp-includes/formatting.php(120): wp_unslash()\n#1 /var/www/html/wp-includes/class-wp-hook.php(324): WP_Hook->apply_filters()\n#2 /var/www/html/wp-content/plugins/acme-seo/acme-seo.php(42): do_action()\n#3 {main}\n  thrown in /var/www/html/wp-includes/formatting.php on line 100\n";
 
 	public function tear_down(): void {
-		if ( in_array( 'perferrlogtest', stream_get_wrappers(), true ) ) {
-			stream_wrapper_unregister( 'perferrlogtest' );
-		}
+		FileOpenCounter::restore();
 		parent::tear_down();
+	}
+
+	/**
+	 * The counter must see an open, or the file-open assertion below proves nothing.
+	 */
+	public function test_file_open_counter_sees_an_open() {
+		FileOpenCounter::swap();
+		$handle = fopen( __FILE__, 'r' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen
+		FileOpenCounter::restore();
+		if ( is_resource( $handle ) ) {
+			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose
+		}
+		$this->assertSame( 1, FileOpenCounter::$opens );
 	}
 
 	private function grouper(): Grouper {
@@ -109,31 +120,33 @@ class CallerBudgetTest extends WP_UnitTestCase {
 		$grouper->group( $entries );
 		$grouper->group( $flat );
 
-		$queries_before         = $wpdb->num_queries;
-		RecordingStream::$opens = 0;
-		stream_wrapper_register( 'perferrlogtest', RecordingStream::class );
+		$queries_before = $wpdb->num_queries;
 
 		$with_callers = null;
 		$t0           = hrtime( true );
-		$with_added   = $this->peak_added(
-			function () use ( $grouper, $entries, &$with_callers ) {
-				$with_callers = $grouper->group( $entries );
-				return $with_callers;
-			}
-		);
-		$with_ms      = ( hrtime( true ) - $t0 ) / 1e6;
+		FileOpenCounter::swap();
+		try {
+			$with_added = $this->peak_added(
+				function () use ( $grouper, $entries, &$with_callers ) {
+					$with_callers = $grouper->group( $entries );
+					return $with_callers;
+				}
+			);
+			$with_ms    = ( hrtime( true ) - $t0 ) / 1e6;
 
-		$t1         = hrtime( true );
-		$flat_added = $this->peak_added(
-			static fn() => $grouper->group( $flat )
-		);
-		$flat_ms    = ( hrtime( true ) - $t1 ) / 1e6;
-
-		stream_wrapper_unregister( 'perferrlogtest' );
+			$t1         = hrtime( true );
+			$flat_added = $this->peak_added(
+				static fn() => $grouper->group( $flat )
+			);
+			$flat_ms    = ( hrtime( true ) - $t1 ) / 1e6;
+		} finally {
+			FileOpenCounter::restore();
+		}
+		$opens = FileOpenCounter::$opens;
 
 		$this->assertSame( 'found', $with_callers[0]['caller']['state'], 'The run must reach the caller lookup, or it proves nothing.' );
 		$this->assertSame( $queries_before, $wpdb->num_queries, 'Caller lookup ran a query.' );
-		$this->assertSame( 0, RecordingStream::$opens, 'Caller lookup opened a file.' );
+		$this->assertSame( 0, $opens, 'Caller lookup opened a file.' );
 		$this->assertLessThanOrEqual( 1048576, $with_added - $flat_added, 'Caller lookup added more than 1 MB of peak memory.' );
 
 		// Recorded, not asserted: SPEC §10 judges time nightly.
