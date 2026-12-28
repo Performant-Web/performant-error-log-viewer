@@ -15,12 +15,50 @@ use WP_UnitTestCase;
 
 /**
  * Covers the caller of a core fatal.
+ *
+ * The cases pick entries by position in trace-core-fatal.log (0 is the oldest entry).
+ * Each position is pinned to the first line it must hold, so a reordered or edited
+ * fixture fails with a clear message instead of testing the wrong entry.
  */
 class CallerResolverTest extends WP_UnitTestCase {
+
+	/**
+	 * First line (as EntryParser rebuilds it) of the entry at each position.
+	 */
+	private const FIRST_LINES = array(
+		0 => '[01-Jan-2026 10:00:00 UTC] PHP Fatal error:  Uncaught TypeError: wp_unslash',
+		1 => '[01-Jan-2026 10:01:00 UTC] PHP Fatal error:  Uncaught TypeError: wp_unslash',
+		2 => '[01-Jan-2026 10:02:00 UTC] PHP Fatal error:  Uncaught Error: Call to undefined function st_helper()',
+		3 => '[01-Jan-2026 10:03:00 UTC] PHP Fatal error:  Uncaught Exception: Something failed',
+		4 => '[01-Jan-2026 10:04:00 UTC] PHP Fatal error:  Uncaught Error: Class "WP_Missing" not found',
+		5 => '[01-Jan-2026 10:05:00 UTC] PHP Fatal error:  Uncaught Error: Maximum function nesting level',
+		6 => '[01-Jan-2026 10:06:00 UTC] PHP Fatal error:  Uncaught TypeError: wp_cache_get(): bad key',
+		7 => '[01-Jan-2026 10:07:00 UTC] PHP Fatal error:  Uncaught Error: Call to undefined function acme_missing()',
+		8 => '[01-Jan-2026 10:08:00 UTC] PHP Fatal error:  Uncaught Exception: run failed',
+	);
 
 	public function tear_down(): void {
 		LogFixtures::cleanup();
 		parent::tear_down();
+	}
+
+	/**
+	 * The nth entry (file order, 0-based) of the fixture, after checking it is the one the test expects.
+	 *
+	 * @param int $n Entry number.
+	 * @return array
+	 */
+	private function entry( int $n ): array {
+		$r       = EntryParser::parse( (string) file_get_contents( LogFixtures::copy( 'trace-core-fatal.log' ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A temporary test file.
+		$entries = array_reverse( $r['entries'] );
+		$entry   = $entries[ $n ];
+		$line    = '[' . $entry['time'] . '] ' . $entry['message'];
+		$this->assertStringContainsString(
+			self::FIRST_LINES[ $n ],
+			$line,
+			sprintf( 'Fixture entry %d is no longer the expected one; trace-core-fatal.log changed order or content.', $n )
+		);
+		return $entry;
 	}
 
 	/**
@@ -57,9 +95,7 @@ class CallerResolverTest extends WP_UnitTestCase {
 		if ( 6 === $n ) {
 			$sources = $win;
 		}
-		$r       = EntryParser::parse( (string) file_get_contents( LogFixtures::copy( 'trace-core-fatal.log' ) ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- A temporary test file.
-		$entries = array_reverse( $r['entries'] );
-		$entry   = $entries[ $n ];
+		$entry = $this->entry( $n );
 		return ( new CallerResolver( $sources ) )->caller( $entry, $sources->resolve( $entry['message'] ) );
 	}
 
@@ -70,7 +106,9 @@ class CallerResolverTest extends WP_UnitTestCase {
 	}
 
 	public function test_theme() {
-		$this->assertSame( 'Theme: twentyx', SourceResolver::label( $this->caller( 1 )['source'] ) );
+		$c = $this->caller( 1 );
+		$this->assertSame( 'found', $c['state'] );
+		$this->assertSame( 'Theme: twentyx', SourceResolver::label( $c['source'] ) );
 	}
 
 	public function test_xdebug_mu_plugin() {
