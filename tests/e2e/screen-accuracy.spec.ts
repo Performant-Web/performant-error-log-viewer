@@ -43,11 +43,14 @@ async function sumColumn( page: Page, query: string, column: number ): Promise< 
 	let sum = 0;
 	for ( let paged = 1; ; paged++ ) {
 		await page.goto( `${ SCREEN }&${ query }&paged=${ paged }` );
+		// Wait for the table, so the pager check below reads a rendered page.
+		await expect( page.locator( 'table.widefat' ) ).toBeVisible();
 		const cells = page.locator( `table.widefat tbody tr td:nth-child(${ column })` );
 		const texts = await cells.allTextContents();
 		sum += texts.reduce( ( total, text ) => total + parseInt( text, 10 ), 0 );
-		const pager = await page.locator( '.displaying-num' ).textContent().catch( () => null );
-		const pages = pager ? parseInt( pager.replace( /.* of /, '' ), 10 ) : 1;
+		// A one-page view prints no pager (FilterBar::print_pages), so count() instead of waiting for it.
+		const pager = page.locator( '.displaying-num' );
+		const pages = ( await pager.count() ) ? parseInt( ( ( await pager.first().textContent() ) ?? '' ).replace( /.* of /, '' ), 10 ) : 1;
 		if ( paged >= pages ) {
 			return sum;
 		}
