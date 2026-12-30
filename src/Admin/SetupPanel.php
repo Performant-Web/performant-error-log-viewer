@@ -24,7 +24,9 @@ final class SetupPanel {
 	public static function render( array $check, string $state ): void {
 		$open = ! $check['logging_on'] || in_array( $state, array( 'not_configured', 'failed' ), true );
 		echo '<details class="perferrlog-setup"' . ( $open ? ' open' : '' ) . '><summary>' . esc_html__( 'Set up logging', 'performant-error-log-viewer' ) . '</summary>';
-		if ( $check['logging_on'] ) {
+		if ( OwnLogView::is_active() ) {
+			OwnLogView::print_active();
+		} elseif ( $check['logging_on'] ) {
 			echo '<p>' . esc_html__( 'To switch logging off, change these lines in wp-config.php:', 'performant-error-log-viewer' ) . '</p>';
 			self::print_lines( $check['lines_off'] );
 			echo '<p>' . esc_html__( 'Production sites should keep logging off when not troubleshooting.', 'performant-error-log-viewer' ) . '</p>';
@@ -32,6 +34,9 @@ final class SetupPanel {
 			echo '<p>' . esc_html__( 'Paste these lines above the line', 'performant-error-log-viewer' ) . ' <code>' . esc_html( self::STOP_LINE ) . '</code> ' . esc_html__( 'in wp-config.php:', 'performant-error-log-viewer' ) . '</p>';
 			self::print_lines( $check['lines_on'] );
 			echo '<p>' . esc_html__( 'This plugin never edits wp-config.php.', 'performant-error-log-viewer' ) . '</p>';
+		}
+		if ( ! OwnLogView::is_active() ) {
+			OwnLogView::print_start_control( $check );
 		}
 		self::print_checks( $check['checks'] );
 		echo '<p><a href="' . esc_url( LogScreen::GUIDE_URL ) . '">' . esc_html__( 'Learn more', 'performant-error-log-viewer' ) . '</a></p></details>';

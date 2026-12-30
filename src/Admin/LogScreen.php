@@ -80,6 +80,7 @@ final class LogScreen {
 		if ( ! self::can_view() ) {
 			wp_die( esc_html__( 'Sorry, you are not allowed to access this page.', 'performant-error-log-viewer' ), '', array( 'response' => 403 ) );
 		}
+		$settled  = OwnLogView::settle();
 		$location = Locator::locate();
 		echo '<div class="wrap"><h1>' . esc_html__( 'Error Log', 'performant-error-log-viewer' ) . '</h1>';
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view that changes nothing.
@@ -93,6 +94,13 @@ final class LogScreen {
 			echo '</div>';
 			return;
 		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- A view that changes nothing.
+		if ( isset( $_GET['perferrlog_action'] ) && 'confirm_stop_logging' === $_GET['perferrlog_action'] && OwnLogView::print_confirm_stop() ) {
+			echo '</div>';
+			return;
+		}
+		OwnLogView::print_settled( $settled );
+		OwnLogView::print_result();
 		ClearView::print_clear_result();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Filter values are allow-listed by Filter::sanitize(); window_choice() checks its own nonce before saving.
 		$model = self::build( $location, self::window_choice( $_GET ), $_GET );

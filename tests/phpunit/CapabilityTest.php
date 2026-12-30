@@ -9,6 +9,7 @@ namespace Performant\ErrorLogViewer\Tests;
 
 use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\OwnLogView;
 use Performant\ErrorLogViewer\Admin\PublicCheckView;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use Performant\ErrorLogViewer\Tests\Support\RecordingStream;
@@ -124,6 +125,8 @@ class CapabilityTest extends WP_UnitTestCase {
 			'render'              => array( LogScreen::class, 'render' ),
 			'handle_clear'        => array( ClearView::class, 'handle_clear' ),
 			'handle_check_public' => array( PublicCheckView::class, 'handle_check_public' ),
+			'handle_start'        => array( OwnLogView::class, 'handle_start' ),
+			'handle_stop'         => array( OwnLogView::class, 'handle_stop' ),
 		);
 		foreach ( $handlers as $method => $callable ) {
 			try {
@@ -137,6 +140,30 @@ class CapabilityTest extends WP_UnitTestCase {
 		stream_wrapper_unregister( 'perferrlogtest' );
 		ini_set( 'error_log', $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky
 		LogFixtures::cleanup();
+	}
+
+	public function test_own_log_handlers_refuse_an_editor_and_write_nothing() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		add_filter(
+			'wp_die_handler',
+			static function () {
+				return static function ( $message, $title, $args ) {
+					throw new \RuntimeException( 'die:' . ( $args['response'] ?? 0 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				};
+			}
+		);
+		$mu = WPMU_PLUGIN_DIR . '/perferrlog-own-log.php';
+		foreach ( array( 'handle_start', 'handle_stop' ) as $method ) {
+			try {
+				OwnLogView::$method();
+				$this->fail( 'Expected wp_die for ' . $method );
+			} catch ( \RuntimeException $e ) {
+				$this->assertSame( 'die:403', $e->getMessage() );
+			}
+		}
+		$this->assertFileDoesNotExist( $mu );
+		$this->assertFalse( \Performant\ErrorLogViewer\Setup\OwnLog::get() instanceof \stdClass );
+		$this->assertNull( \Performant\ErrorLogViewer\Setup\OwnLog::get() );
 	}
 
 	public function test_super_administrator_sees_the_screen_on_a_network() {
