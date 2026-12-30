@@ -10,6 +10,7 @@ namespace Performant\ErrorLogViewer\Tests;
 use Performant\ErrorLogViewer\Admin\LogScreen;
 use Performant\ErrorLogViewer\Admin\PublicCheckView;
 use Performant\ErrorLogViewer\Admin\ClearView;
+use Performant\ErrorLogViewer\Setup\OwnLog;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
@@ -154,5 +155,20 @@ class NoWriteTest extends WP_UnitTestCase {
 		unset( $_GET['perferrlog_action'] );
 		wp_cache_delete( 'alloptions', 'options' );
 		$this->assertSame( $before, wp_load_alloptions( true ) );
+	}
+
+	public function test_wp_config_is_unchanged_by_the_own_log() {
+		$made = ! is_dir( WPMU_PLUGIN_DIR );
+		if ( $made ) {
+			mkdir( WPMU_PLUGIN_DIR, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+		}
+		$before = $this->config_fingerprint();
+		OwnLog::start();
+		OwnLog::stop();
+		OwnLog::remove_all();
+		$this->assertSame( $before, $this->config_fingerprint() );
+		if ( $made ) {
+			rmdir( WPMU_PLUGIN_DIR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
 	}
 }
