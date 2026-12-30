@@ -46,7 +46,7 @@ Follow the factory's [`RISK.md`](https://github.com/Performant-Web/factory/blob/
 - Never create a log that grows without a cap (SPEC §7).
 - Never read a path that came from a request (SPEC §7).
 - Never show the log to anyone but an administrator; on multisite, only to a super administrator (the file is shared (SPEC §7).
-- Never load code or hook anything on the front end, login or REST requests (SPEC §7).
+- Never load code or hook anything on the front end, login or REST requests, except the own-log must-use file while the owner has started it (SPEC §6.8, F12): `ini_set` and one size check, no hook, no query, no output.
 - Never "Clear log" never deletes or truncates any file but the one we read, never runs without a confirm, and never (SPEC §7).
 - Never "Copy for support" never includes an email address, IP address, URL or username (§8 F9) (SPEC §7).
 - Never send data off the site for us. No telemetry, opt-in or not (factory#339). Support context comes from the Copy diagnostics block the user pastes.
