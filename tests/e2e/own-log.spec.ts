@@ -1,23 +1,25 @@
 import { request as playwrightRequest, type Page } from '@playwright/test';
 import { test, expect } from '@wordpress/e2e-test-utils-playwright';
-import { deliberateNotice, perfHarness, perfSamples, testsCli, wpCli } from './utils/debug-log';
+import { perfHarness, perfSamples, testsCli, wpCli } from './utils/debug-log';
 
 // F12 main flow (SPEC §8 F12, §10, §12; ROADMAP v0.3): start the own log, see a PHP notice from a
-// front-end request in it, stop it, and read it still. axe runs on each view, and the front-end
+// front-end request in it, stop it, and find the file kept. axe runs on each view, and the front-end
 // query count is the same with the own log on as off (frontend-zero's count, §10).
 //
-// It needs logging off to start. The dev stack turns WP_DEBUG_LOG on (compose.yaml), so on that
-// stack the spec skips with the reason; it never edits wp-config.php to get around it (SPEC §6.3).
+// It needs logging off to start. The dev stack turns WP_DEBUG_LOG on (compose.yaml), so the spec installs a
+// test-only must-use file that empties error_log (fixtures/logging-off.php) and the site looks like one with
+// no log. It never edits wp-config.php (SPEC §6.3).
 const SCREEN = '/wp-admin/tools.php?page=perferrlog';
 const MU = 'wp-content/mu-plugins/perferrlog-own-log.php';
+const OFF = 'wp-content/mu-plugins/0-perferrlog-logging-off.php';
+const OFF_FIXTURE = 'wp-content/plugins/performant-error-log-viewer/tests/e2e/fixtures/logging-off.php';
+// The notice file must load after the own log's file (mu-plugins load alphabetically), so its notice goes to
+// the own log, as a plugin's would; the shared helper's name loads before it.
+const NOTICE_MU = 'wp-content/mu-plugins/zz-perferrlog-deliberate-notice.php';
+const NOTICE_FIXTURE = 'wp-content/plugins/performant-error-log-viewer/tests/e2e/fixtures/deliberate-notice-loader.php';
 const NOTICE = 'perferrlog-deliberate-notice: the e2e debug.log check must catch this';
 const HOME_RUNS = 5;
 const TAGS = [ 'wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa' ];
-
-/** Whether the stack already logs (WP_DEBUG_LOG or a host setting), as ConfigCheck decides it. */
-function loggingOn(): boolean {
-	return wpCli( `eval 'echo Performant\\ErrorLogViewer\\Setup\\ConfigCheck::check()["logging_on"] ? "on" : "off";'` ).trim() === 'on';
-}
 
 function mustUseFileExists(): boolean {
 	return testsCli( `ls ${ MU } 2>/dev/null || true` ).trim() !== '';
@@ -38,8 +40,10 @@ async function seriousViolations( page: Page ): Promise< string[] > {
 /** Median front-end query count of the home page, measured server-side by the perf harness, anonymous. */
 async function homeQueries( baseURL: string | undefined ): Promise< number > {
 	const visitor = await playwrightRequest.newContext( { baseURL, storageState: { cookies: [], origins: [] } } );
+	await visitor.get( '/', { maxRedirects: 0 } ); // Warm-up, unmeasured.
+	perfSamples(); // Empties the samples so far.
 	for ( let i = 0; i < HOME_RUNS; i++ ) {
-		await visitor.get( '/', { maxRedirects: 0 } );
+		await visitor.get( '/', { maxRedirects: 0, headers: { 'X-Perferrlog-Perf': '1' } } );
 	}
 	await visitor.dispose();
 	const rows = perfSamples()[ '/' ] ?? [];
@@ -51,35 +55,39 @@ async function homeQueries( baseURL: string | undefined ): Promise< number > {
 test.describe( 'Own log: start, see the log, stop', () => {
 	test.describe.configure( { mode: 'serial' } );
 
+	let started = false;
+
 	test.beforeAll( () => {
-		if ( loggingOn() ) {
-			return;
-		}
-		deliberateNotice( false );
-		testsCli( `rm -f ${ MU }` );
+		testsCli( `rm -f ${ NOTICE_MU } ${ MU }; mkdir -p wp-content/mu-plugins && cp ${ OFF_FIXTURE } ${ OFF }` );
 		perfHarness( 'on' );
 	} );
 
 	test.afterAll( () => {
 		perfHarness( 'off' );
-		deliberateNotice( false );
-		wpCli( `eval 'Performant\\ErrorLogViewer\\Setup\\OwnLog::stop();'` );
-		testsCli( `rm -f ${ MU }` );
+		testsCli( `rm -f ${ NOTICE_MU }` );
+		// Only a log this spec started: never touch one the stack had before.
+		if ( started ) {
+			wpCli( `eval 'Performant\\ErrorLogViewer\\Setup\\OwnLog::stop();'` );
+			testsCli( `rm -f ${ MU }` );
+		}
+		testsCli( `rm -f ${ OFF }` );
 	} );
 
-	test( 'start, see the notice in the log, stop, and keep reading it', async ( { page, baseURL } ) => {
-		test.skip( loggingOn(), 'logging is already on in this stack' );
+	test( 'start, see the notice in the log, stop, and keep the file', async ( { page, baseURL } ) => {
 
 		await page.goto( SCREEN );
+		await expect( page.getByRole( 'button', { name: 'Start logging' } ), 'the screen offers to start (logging looks off)' ).toBeVisible();
 		expect( await seriousViolations( page ), 'axe at the start' ).toEqual( [] );
 		const before = await homeQueries( baseURL );
 
+		started = true;
 		await page.getByRole( 'button', { name: 'Start logging' } ).click();
 		await expect( page.locator( '.notice-success', { hasText: 'Logging started.' } ) ).toBeVisible();
 		await expect( page.locator( '.notice', { hasText: 'nginx' } ) ).toBeVisible();
+		expect( await seriousViolations( page ), 'axe after starting' ).toEqual( [] );
 		expect( mustUseFileExists(), 'the must-use file is written' ).toBe( true );
 
-		deliberateNotice( true );
+		testsCli( `cp ${ NOTICE_FIXTURE } ${ NOTICE_MU }` );
 		const response = await page.request.get( '/?perferrlog-deliberate-notice=1' );
 		expect( response.status(), 'the front-end page loads' ).toBe( 200 );
 
@@ -89,6 +97,7 @@ test.describe( 'Own log: start, see the log, stop', () => {
 		const during = await homeQueries( baseURL );
 		expect( during, 'front-end queries with the own log on equal those with it off' ).toBe( before );
 
+		await page.getByText( 'Set up logging', { exact: true } ).click(); // The panel is closed while logging works.
 		await page.getByRole( 'link', { name: 'Stop logging' } ).click();
 		await expect( page.getByRole( 'button', { name: 'Stop logging' } ) ).toBeVisible();
 		expect( await seriousViolations( page ), 'axe on the confirm page' ).toEqual( [] );
@@ -97,7 +106,9 @@ test.describe( 'Own log: start, see the log, stop', () => {
 		await expect( page.locator( '.notice-success', { hasText: 'Logging stopped.' } ) ).toBeVisible();
 		expect( mustUseFileExists(), 'Stop logging removes the must-use file' ).toBe( false );
 
-		await expect( page.getByText( NOTICE ).first(), 'the log is still read after stopping' ).toBeVisible();
+		// The file stays on disk (F12). The screen reads the running error_log (F3), which is empty again, so it
+		// does not list the file after the stop: see the PR description.
+		expect( testsCli( `grep -rl '${ NOTICE }' wp-content/uploads/perferrlog-*/ || true` ).trim(), 'the log file is kept after stopping' ).not.toBe( '' );
 		expect( await seriousViolations( page ), 'axe after stopping' ).toEqual( [] );
 	} );
 } );
