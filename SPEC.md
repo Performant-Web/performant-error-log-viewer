@@ -65,7 +65,7 @@ Query Monitor (200,000+) shows errors for the current request only, not a histor
 | View the debug log | v0.1 | F1, F2 |
 | Filter and search | v0.1 | F5 |
 | Clear the log | v0.1, after a confirm, only the file we read | F7 |
-| One-click switch of WP_DEBUG | Not in v0.1: shows the lines to paste and checks them. A switch through our own log file is later (§15.2) | F3 |
+| One-click switch of WP_DEBUG | v0.1 shows the lines to paste and checks them (F3). **v0.3:** a "Start logging" button through our own removable must-use file (F12) | F3, F12 |
 | PHP errors | v0.1 | F1 |
 | Database errors | v0.1 where WordPress writes them into the PHP log (lines starting `WordPress database error`); no separate database log | F1 |
 | JavaScript errors | Not doing: needs a script on the front end, against §10 | none |
@@ -88,9 +88,9 @@ Each has a test in §12.
 
 1. Never read the whole log into memory. Read at most the fixed window from the end (§9).
 2. Never print a log line unescaped. Every byte of log text is escaped for HTML on output, and control characters and invalid UTF-8 are replaced.
-3. Never write `wp-config.php`, silently or on a button. v0.1 writes no file outside its own options.
+3. Never write `wp-config.php`, silently or on a button. v0.1 writes no file outside its own options. From v0.3 the only other file we write is our own must-use file `perferrlog-own-log.php` and the log folder (F12), only on the owner's press of "Start logging"; nothing else is ever written or deleted outside our own files.
 4. Never send log text anywhere: no outside request carries any part of the log (§13).
-5. Never create a log that grows without a cap. v0.1 creates no log; a later own log (§15.2) rotates at a fixed size.
+5. Never create a log that grows without a cap. v0.1 creates no log; the own log (F12, v0.3) rotates at 10 MB and keeps one older file.
 6. Never read a path that came from a request. The only file read is the one PHP reports as its `error_log`.
 7. Never show the log to anyone but an administrator; on multisite, only to a super administrator (the file is shared by all sites).
 8. Never load code or hook anything on the front end, login or REST requests.
@@ -114,7 +114,7 @@ Everything below is free and complete: the free tier does the basic job (view, g
 | Warn when the file is large | yes |
 | Clear log (truncate) after a confirm | yes |
 | Copy for support (redacted) | yes |
-| One own log through a removable must-use file | no, later (§15.2) |
+| One own log through a removable must-use file, started and stopped by a button | v0.3 (F12) |
 | Email or chat alerts, multisite roll-up | no |
 | Name the plugin, theme or must-use plugin that called into core on a fatal, from the trace | yes (F11) |
 
@@ -188,6 +188,17 @@ Everything below is free and complete: the free tier does the basic job (view, g
     - [ ] Given a trace line holding `<script>alert(1)</script>` or a path with control characters, then only escaped text reaches the page; the label shown is the folder name run through `Escaper`.
     - [ ] Given a user who is not an administrator (super administrator on multisite), then there is no new action and no new data to reach: F1's capability error applies.
 
+12. **F12. Own log through a must-use file (v0.3).** Owner presses "Start logging" → the plugin writes a must-use file that turns PHP's error log on into a capped file; "Stop logging" removes it. It never touches `wp-config.php`.
+    - [ ] Given logging is off (F3) and `WPMU_PLUGIN_DIR` is writable, then the setup panel shows "Start logging" next to the lines to paste. Given another log is active, or the folder is not writable, then no button shows and the paste lines stay the only route, with the reason.
+    - [ ] Given the owner presses it (administrator, super administrator on multisite; nonce; POST only), then `WPMU_PLUGIN_DIR/perferrlog-own-log.php` is written. It sets `log_errors` on and `error_log` to `perferrlog-<random>.log` in a folder under uploads with a random name, holding `index.php` and a deny rule for Apache. The path is read from our option, never from a request (§6.6). Then F6's public check runs on the new log and the nginx snippet is shown.
+    - [ ] Given the log folder or file cannot be created, then nothing is left behind (the must-use file is not written) and the screen says what failed.
+    - [ ] Given the file is written but PHP's `error_log` is not the new path on this site (the host ignores `ini_set` from a must-use file), then the screen says "Logging did not start on this host" and removes the file; it never claims logging is on (F3 still reads the running value).
+    - [ ] Given the own log passes 10 MB, then it is renamed to `.1` (replacing any older one) and a new file starts, so at most two files exist. Rotation runs inside the must-use file, so nothing is hooked on the front end beyond that file.
+    - [ ] Given the owner presses "Stop logging" (confirm, POST, nonce), then only the must-use file we wrote is deleted; the log stays so it can be read, and F7 can clear it.
+    - [ ] Given a must-use file at that name that we did not write (no marker line and option mismatch), then we never overwrite or delete it.
+    - [ ] Given errors that happen before must-use plugins load, then they are not in this log; the screen says so next to the button.
+    - [ ] Given a user who is not an administrator, then the capability error of F1 applies and nothing is written.
+
 ## 9. Design
 
 **Components** (one job each; CORE components excluded):
@@ -217,6 +228,8 @@ Everything below is free and complete: the free tier does the basic job (view, g
 | --- | --- | --- |
 | `Parse\CallerResolver` (F11) | For an entry whose source is core, walks its trace frames from the top, skips core and internal frames, and returns the first plugin, theme or must-use source (using `SourceResolver`'s rules); reports "none" or "cut" | EntryParser, SourceResolver |
 
+| `Setup\OwnLog` (F12, v0.3) | Writes and removes the must-use file and log folder, checks the running `error_log` after the write, rotates at 10 MB inside the file; the only code that writes a file | Locator, ConfigCheck |
+
 `Group\Grouper` and `Group\Filter` read the caller when present; `Admin\FilterBar` prints it. No other component changes its job.
 
 **Read size and parser (fixed values; defaults a nightly test may change).**
@@ -240,10 +253,11 @@ Everything below is free and complete: the free tier does the basic job (view, g
 | Public-check result (state, time) | option `perferrlog_public_check`, autoload off | none | yes |
 | Last window choice | user meta `perferrlog_window` | 1 MB | yes |
 | Log text | never stored | none | n/a |
+| Own-log state (F12, v0.3: folder name, on or off) | option `perferrlog_own_log`, autoload off | none | yes |
 
-No custom table, no transient, no cron, no file written.
+No custom table, no transient, no cron. Up to v0.2 no file is written; from v0.3 only F12 writes files (the must-use file, the log folder and the log).
 
-- **Hooks and REST:** `admin_menu` (wp-admin only); `admin_post_perferrlog_clear`, `admin_post_perferrlog_check_public`; filters `perferrlog_window_bytes` (clamped to 4 MB), `perferrlog_large_file_bytes`, `perferrlog_normaliser_rules`. No REST route. Every action checks `manage_options` (super administrator on multisite) and a nonce.
+- **Hooks and REST:** `admin_menu` (wp-admin only); `admin_post_perferrlog_clear`, `admin_post_perferrlog_check_public`; v0.3 adds `admin_post_perferrlog_start_logging` and `admin_post_perferrlog_stop_logging`; filters `perferrlog_window_bytes` (clamped to 4 MB), `perferrlog_large_file_bytes`, `perferrlog_normaliser_rules`. No REST route. Every action checks `manage_options` (super administrator on multisite) and a nonce.
 - **Admin UI:** one submenu, Tools → Error Log (network admin on a multisite network-activated install). A native table of groups; a summary line (which log, size read of total); filter bar; setup panel (collapsed once logging is active); notices. Empty, error and unreadable states per F1, F8.
 - **Component → flows map** (exploratory QA, factory#51):
 
@@ -256,6 +270,7 @@ No custom table, no transient, no cron, no file written.
 | `src/Group/*` | F4, F5 | administrator |
 | `src/Setup/ConfigCheck` | F3 | administrator |
 | `src/Setup/PublicCheck` | F6 | administrator |
+| `src/Setup/OwnLog` (v0.3) | F12 | administrator, editor (denied), super administrator (multisite) |
 | `src/Support/Redactor` | F9 | administrator |
 | `src/Output/Escaper` | F1, F2, F9 | administrator |
 | `src/Parse/CallerResolver`; `src/Group/*`, `src/Support/Redactor`, `src/Output/Escaper` and `src/Admin/*` also serve F11 | F11 | administrator, editor (denied), super administrator (multisite) |
@@ -294,7 +309,7 @@ Fixtures in `tests/fixtures/logs/`: `small.log` (5 entries); `trace-xdebug.log` 
 | §6.2, F1 | PHPUnit `EscaperTest` + Playwright `hostile-log.spec` | no raw `<`, no control bytes in the page source; no script runs |
 | §6.3, P4, F3 | PHPUnit `NoWriteTest` | no call to a write function on `wp-config.php`; file hash unchanged after every action |
 | §6.4 | PHPUnit `NoOutboundTest` with a request logger | zero HTTP requests except F6 to the site's own URL, which carries no log text |
-| §6.5, P7 | PHPUnit `NoLogCreatedTest` | no file is created in any folder during any flow |
+| §6.5, P7 | PHPUnit `NoLogCreatedTest` | no file is created in any folder during any flow except F12's start; after it, rotation keeps at most two files |
 | §6.6 | PHPUnit `LocatorTest` | a path in the request is ignored; only the ini value is read |
 | §6.7, F1 | PHPUnit `CapabilityTest` (editor, administrator, super admin on multisite) | editor and site admin denied on every action |
 | §6.8, P1 | PHPUnit `FrontEndZeroTest` | no hook registered outside wp-admin |
@@ -305,6 +320,10 @@ Fixtures in `tests/fixtures/logs/`: `small.log` (5 entries); `trace-xdebug.log` 
 | F5 | PHPUnit `FilterTest` | severity, source, search, paging as listed |
 | P6, F6 | PHPUnit `PublicCheckTest` with a stubbed response | 200 text → warn; 403, 404, redirect → ok; outside web root → no request |
 | P3, §14 | Playwright `lifecycle.spec` | deactivate and delete leave no option, meta or file |
+| F12, §6.3 | PHPUnit `OwnLogTest` (single and multisite) | start writes only our must-use file and log folder; stop deletes only that file; a foreign file of the same name is never touched; `wp-config.php` hash unchanged; failed write leaves nothing; capability, nonce and POST checks |
+| F12 | PHPUnit `OwnLogRotationTest` | past 10 MB the file is renamed to `.1`; never more than two files |
+| F12, §15.2 | CI-matrix check (every PHP and WordPress stack in the dev matrix): start, then a request that raises a warning | `error_log` is the own path and the warning lands in it; on a stack where it does not, the screen says "Logging did not start on this host" and the file is removed |
+| F12 | Playwright `own-log.spec` | start, see the log, stop; axe has no serious issue |
 | F8 | PHPUnit `FailureTest` | forced throw shows the message, not a fatal |
 | F11 | PHPUnit `CallerResolverTest` on `trace-core-fatal.log` | each F11 line: caller found, core and internal frames skipped, none, cut at 200, Windows and custom folders |
 | F11, F4 | PHPUnit `GrouperTest` and `FilterTest` extended | one group for two callers; "N other callers"; by-plugin "(via core)"; v0.1 results unchanged on every v0.1 fixture |
@@ -324,13 +343,13 @@ Edge cases to test: empty file; file of one byte; no trailing newline; window cu
 
 - **Install:** writes nothing; registers a menu.
 - **Upgrade:** v0.1 has no earlier release. Options are read with defaults, so a later version adds without migrating.
-- **Deactivate:** nothing to undo; no file, cron or option change.
-- **Uninstall:** removes `perferrlog_public_check` and user meta `perferrlog_window`. It never touches the log file or `wp-config.php`.
+- **Deactivate:** v0.1 and v0.2: nothing to undo. From v0.3, if the own log is on, deactivating removes the must-use file (so logging stops with the plugin); the log is kept.
+- **Uninstall:** removes `perferrlog_public_check` and user meta `perferrlog_window`. It never touches the host's log file or `wp-config.php`. From v0.3 it also removes `perferrlog_own_log`, our must-use file, and our own log folder with the log files in it (only the folder we created, found from our option).
 
 ## 15. Open questions
 
 1. **Competitor pages.** §4's "does well" column comes from API descriptions, not each page and free plugin. The developer reads Debug Log Manager's page and free code before the readme claims anything; parity table rows change if it groups errors. *The developer, in the first issue.*
-2. **Own log through a must-use file.** Hosts may not allow `ini_set( 'error_log' )` from a must-use file, and it misses errors before mu-plugins load. Not verified. If a test on several hosts shows it works, a later version may add it behind a button, as an owner action that is removable, rotating at a fixed size, in a protected folder. *The developer tests on the CI matrix; hosts beyond it are not tested here.*
+2. **Own log through a must-use file.** Decided yes for v0.3 (Mike, 2026-12-30; the lead confirmed the shape in issue #124). Still unverified: whether `ini_set( 'error_log' )` from a must-use file takes effect on each stack, and it misses errors before mu-plugins load. F12 covers a failure by saying so on the site; the developer runs the CI-matrix check (§12) first. *The developer.*
 3. **Format of host logs.** Only the PHP default and ISO 8601 header formats are supported. The share of sites with other formats is unknown; the raw-lines fallback covers them. *The developer, after the first fixtures from real logs.*
 4. **Attribution of a core fatal caused by a plugin.** v0.1 says "WordPress core". Whether reading the first plugin frame of the trace is reliable is untested. *The developer, as a later issue.*
 5. **Memory and time budgets** in §10 are starting values. *The developer, after the first measured run.*
