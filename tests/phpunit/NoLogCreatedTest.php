@@ -10,6 +10,7 @@ namespace Performant\ErrorLogViewer\Tests;
 use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
 use Performant\ErrorLogViewer\Admin\PublicCheckView;
+use Performant\ErrorLogViewer\Setup\OwnLog;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
@@ -253,6 +254,27 @@ class NoLogCreatedTest extends WP_UnitTestCase {
 				ini_set( 'error_log', $previous ); // phpcs:ignore WordPress.PHP.IniSet.Risky
 			}
 		);
+	}
+
+	/**
+	 * F12's start is the one flow allowed to create files: our folder holds the log and two guards, nothing else.
+	 */
+	public function test_own_log_start_keeps_only_our_files() {
+		$made_mu_dir = ! is_dir( WPMU_PLUGIN_DIR );
+		if ( $made_mu_dir ) {
+			mkdir( WPMU_PLUGIN_DIR, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+		}
+		$r = OwnLog::start();
+		$this->assertTrue( $r['ok'], $r['message'] );
+		$folder = dirname( OwnLog::log_path( OwnLog::get() ) );
+		$names  = array_values( array_diff( (array) scandir( $folder ), array( '.', '..' ) ) ); // scandir, not glob: glob skips .htaccess.
+		sort( $names );
+		$this->assertSame( array( '.htaccess', 'index.php', basename( OwnLog::log_path( OwnLog::get() ) ) ), $names );
+
+		OwnLog::remove_all();
+		if ( $made_mu_dir ) {
+			rmdir( WPMU_PLUGIN_DIR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
 	}
 
 	public function test_source_never_calls_ini_set() {
