@@ -1,4 +1,5 @@
 === Performant Error Log Viewer ===
+Contributors: performantweb
 Tags: error log, debug log, debug, php errors, troubleshooting
 Requires at least: 6.8
 Tested up to: 7.2
