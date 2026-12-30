@@ -105,6 +105,14 @@ class FrontEndZeroTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->our_callbacks() );
 	}
 
+	public function test_own_log_actions_are_hooked_only_in_wp_admin() {
+		set_current_screen( 'dashboard' );
+		Plugin::boot();
+		Bootstrap::register();
+		$this->assertNotFalse( has_action( 'admin_post_perferrlog_start_logging' ) );
+		$this->assertNotFalse( has_action( 'admin_post_perferrlog_stop_logging' ) );
+	}
+
 	public function test_no_cron_event() {
 		foreach ( array( 'front', 'dashboard' ) as $screen ) {
 			set_current_screen( $screen );

@@ -9,6 +9,7 @@ namespace Performant\ErrorLogViewer\Plugin;
 
 use Performant\ErrorLogViewer\Admin\ClearView;
 use Performant\ErrorLogViewer\Admin\LogScreen;
+use Performant\ErrorLogViewer\Admin\OwnLogView;
 use Performant\ErrorLogViewer\Admin\PublicCheckView;
 
 /**
@@ -35,6 +36,8 @@ final class Bootstrap {
 		add_action( 'admin_menu', array( LogScreen::class, 'register_menu' ) );
 		add_action( 'network_admin_menu', array( LogScreen::class, 'register_network_menu' ) );
 		add_action( 'admin_post_perferrlog_clear', array( ClearView::class, 'handle_clear' ) );
+		add_action( 'admin_post_perferrlog_start_logging', array( OwnLogView::class, 'handle_start' ) );
+		add_action( 'admin_post_perferrlog_stop_logging', array( OwnLogView::class, 'handle_stop' ) );
 		add_action( 'admin_post_perferrlog_check_public', array( PublicCheckView::class, 'handle_check_public' ) );
 	}
 }

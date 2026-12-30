@@ -17,7 +17,7 @@ import { setPluginStatus } from '../utils/main-flow';
 // refusal below leaves both as they were.
 const REST: string[] = [];
 const AJAX: string[] = [];
-const ADMIN_POST = [ 'admin_post_perferrlog_check_public', 'admin_post_perferrlog_clear' ];
+const ADMIN_POST = [ 'admin_post_perferrlog_check_public', 'admin_post_perferrlog_clear', 'admin_post_perferrlog_start_logging', 'admin_post_perferrlog_stop_logging' ];
 const SUBSCRIBER = { username: 'perferrlog_subscriber', email: 'perferrlog-subscriber@example.com', password: 'subscriber-password' };
 const LOG = 'wp-content/debug.log';
 const FIXTURE_LOG = 'wp-content/plugins/performant-error-log-viewer/tests/fixtures/logs/small.log';
