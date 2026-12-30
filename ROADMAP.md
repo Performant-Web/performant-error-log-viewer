@@ -8,6 +8,6 @@
 
 **Build order (v0.2), after the v0.1 milestones:** 1. the `trace-core-fatal.log` fixture; 2. `Parse\CallerResolver` with `CallerResolverTest` (F11 lines on caller, none, cut at 200, Windows and custom folders); 3. `Group\Grouper` and `Group\Filter` read the caller (one group for two callers, "(via core)" in by-plugin and source filter); 4. `Admin\FilterBar` prints "Called from", and the "Copy for support" block adds the caller's folder name; 5. the extended Playwright and escaping tests, and the §10 budget check.
 
-**Not in v0.2, waiting for Mike's decision** (listed in the SPEC PR): the own log through a must-use file (SPEC §15.2).
+**v0.3** (F12, the own log through a removable must-use file; decided 2026-12-30, issue #124; `priority:3` banked work). **Build order (v0.3):** 1. the CI-matrix check that `ini_set( 'error_log' )` from a must-use file takes effect (SPEC §12); 2. `Setup\OwnLog` with `OwnLogTest` and `OwnLogRotationTest`; 3. the setup panel button and the two `admin_post` actions; 4. deactivate and uninstall cleanup; 5. `own-log.spec`. The planner files these issues.
 
 **Next:** feedback from the first users, then any remaining **later** rows of the parity table, then the Pro candidates in SPEC §7 (in the Pro repo, once v0.1 ships).
