@@ -18,6 +18,8 @@ final class OwnLog {
 	const NAME_RE  = '/^perferrlog-[a-z0-9]{12}$/';
 	const MARKER   = '// perferrlog-own-log token: ';
 	const READ_MAX = 1024;
+	// 10 MB (F12). Past it the log is renamed to .1 on the next request; a file of exactly this size is kept.
+	const ROTATE_BYTES = 10485760;
 
 	// The function the written file calls; spelled in two parts because this plugin's own code never calls it (NoLogCreatedTest).
 	const INI = 'ini_' . 'set'; // phpcs:ignore Generic.Strings.UnnecessaryStringConcat.Found -- Split on purpose.
@@ -113,6 +115,8 @@ final class OwnLog {
 	 * @param string $token    The ownership token.
 	 */
 	public static function file_contents( string $log_path, string $token ): string {
+		// A literal, not a variable: a global $log would be visible to every other plugin's code.
+		$path = var_export( $log_path, true ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- Quoting a path for the template.
 		return "<?php\n"
 			. "/**\n"
 			. " * Plugin Name: Performant Error Log Viewer – own log\n"
@@ -120,8 +124,8 @@ final class OwnLog {
 			. " */\n"
 			. self::MARKER . $token . "\n"
 			. self::INI . "( 'log_errors', '1' );\n"
-			. self::INI . "( 'error_log', " . var_export( $log_path, true ) . " );\n" // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_var_export -- Quoting a path for the template.
-			. "// rotation\n";
+			. self::INI . "( 'error_log', {$path} );\n"
+			. "if ( @filesize( {$path} ) > " . self::ROTATE_BYTES . " ) { @rename( {$path}, {$path} . '.1' ); }\n";
 	}
 
 	/**
