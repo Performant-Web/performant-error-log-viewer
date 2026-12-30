@@ -7,6 +7,7 @@
 
 namespace Performant\ErrorLogViewer\Tests;
 
+use Performant\ErrorLogViewer\Setup\OwnLog;
 use Performant\ErrorLogViewer\Tests\Support\LogFixtures;
 use WP_UnitTestCase;
 
@@ -17,6 +18,58 @@ class UninstallTest extends WP_UnitTestCase {
 
 	const OPTION = 'perferrlog_public_check';
 	const META   = 'perferrlog_window';
+
+	/**
+	 * Whether this test made the mu-plugins folder.
+	 *
+	 * @var bool
+	 */
+	private $made_mu_dir = false;
+
+	/**
+	 * A sibling of our log folder, and a must-use file that is not ours; removed after each test.
+	 *
+	 * @var string
+	 */
+	private $sibling = '';
+
+	/**
+	 * The must-use file that is not ours, removed after each test.
+	 *
+	 * @var string
+	 */
+	private $foreign = '';
+
+	public function tear_down(): void {
+		OwnLog::remove_all();
+		$ours = WPMU_PLUGIN_DIR . '/' . OwnLog::MU_FILE;
+		if ( is_file( $ours ) ) {
+			unlink( $ours ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		}
+		if ( '' !== $this->foreign && is_file( $this->foreign ) ) {
+			unlink( $this->foreign ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		}
+		if ( '' !== $this->sibling && is_dir( $this->sibling ) ) {
+			foreach ( (array) glob( $this->sibling . '/*' ) as $kept ) {
+				unlink( $kept ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+			}
+			rmdir( $this->sibling ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
+		if ( $this->made_mu_dir ) {
+			rmdir( WPMU_PLUGIN_DIR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * Create the mu-plugins folder if the test environment has none.
+	 */
+	private function ensure_mu_dir(): void {
+		if ( ! is_dir( WPMU_PLUGIN_DIR ) ) {
+			mkdir( WPMU_PLUGIN_DIR, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+			$this->made_mu_dir = true;
+		}
+	}
 
 	/**
 	 * Hash of a file, or null when it is absent.
@@ -98,6 +151,36 @@ class UninstallTest extends WP_UnitTestCase {
 		switch_to_blog( $second );
 		$this->assertFalse( get_option( self::OPTION ) );
 		restore_current_blog();
+	}
+
+	/**
+	 * Removes our own log: the must-use file, its folder with the files in it, and the option. A sibling folder
+	 * and a must-use file that is not ours stay (SPEC §14).
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_removes_our_own_log_and_keeps_its_neighbours() {
+		$this->ensure_mu_dir();
+		$this->assertTrue( OwnLog::start()['ok'] );
+		$folder = dirname( OwnLog::log_path( OwnLog::get() ) );
+		$ours   = WPMU_PLUGIN_DIR . '/' . OwnLog::MU_FILE;
+
+		$this->sibling = dirname( $folder ) . '/perferrlog-other';
+		if ( ! is_dir( $this->sibling ) ) {
+			mkdir( $this->sibling, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+		}
+		file_put_contents( $this->sibling . '/kept.log', 'kept' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$this->foreign = WPMU_PLUGIN_DIR . '/perferrlog-foreign.php';
+		file_put_contents( $this->foreign, "<?php // not ours\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		$this->run_uninstall();
+
+		$this->assertFalse( get_option( OwnLog::OPTION ) );
+		$this->assertFalse( is_file( $ours ) );
+		$this->assertFalse( is_dir( $folder ) );
+		$this->assertTrue( is_file( $this->sibling . '/kept.log' ) );
+		$this->assertTrue( is_file( $this->foreign ) );
 	}
 
 	/**

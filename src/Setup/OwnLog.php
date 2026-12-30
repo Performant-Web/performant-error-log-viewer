@@ -192,6 +192,13 @@ final class OwnLog {
 	}
 
 	/**
+	 * The deactivation hook: stop the own log and keep its folder and log file (SPEC §14).
+	 */
+	public static function on_deactivate(): void {
+		self::stop();
+	}
+
+	/**
 	 * For uninstall: our must-use file, our folder with its files, then the option.
 	 */
 	public static function remove_all(): void {

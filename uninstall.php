@@ -1,7 +1,7 @@
 <?php
 /**
- * Uninstall. Removes the public-check option (on every site of a network) and the window choice user meta,
- * and nothing else: never the log file or wp-config.php (SPEC §14).
+ * Uninstall. Removes the public-check option (on every site of a network), the window choice user meta, and our
+ * own log's must-use file, folder and option. Never the host's log file or wp-config.php (SPEC §14).
  *
  * @package Performant\ErrorLogViewer
  */
@@ -38,3 +38,11 @@ if ( is_multisite() ) {
 
 // The usermeta table is shared across a network, so one call covers every user.
 delete_metadata( 'user', 0, 'perferrlog_window', '', true );
+
+// Our own log (F12, SPEC §14): its must-use file, its folder and its option. Only on PHP 8.0+, the floor the
+// plugin starts on; below it the own log could never have been started, so there is nothing to remove.
+if ( version_compare( PHP_VERSION, '8.0', '>=' ) ) {
+	require_once __DIR__ . '/src/Autoloader.php';
+	Performant\ErrorLogViewer\Autoloader::register( __DIR__ . '/src' );
+	Performant\ErrorLogViewer\Setup\OwnLog::remove_all();
+}

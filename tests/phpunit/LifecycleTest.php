@@ -7,12 +7,72 @@
 
 namespace Performant\ErrorLogViewer\Tests;
 
+use Performant\ErrorLogViewer\Setup\OwnLog;
 use WP_UnitTestCase;
 
 /**
  * Covers the lifecycle.
  */
 class LifecycleTest extends WP_UnitTestCase {
+
+	/**
+	 * Whether this test made the mu-plugins folder.
+	 *
+	 * @var bool
+	 */
+	private $made_mu_dir = false;
+
+	public function set_up(): void {
+		parent::set_up();
+		if ( ! is_dir( WPMU_PLUGIN_DIR ) ) {
+			mkdir( WPMU_PLUGIN_DIR, 0755 ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_mkdir
+			$this->made_mu_dir = true;
+		}
+	}
+
+	public function tear_down(): void {
+		OwnLog::remove_all();
+		$mu = WPMU_PLUGIN_DIR . '/' . OwnLog::MU_FILE;
+		if ( is_file( $mu ) ) {
+			unlink( $mu ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+		}
+		if ( $this->made_mu_dir ) {
+			rmdir( WPMU_PLUGIN_DIR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * Deactivating removes our must-use file; the log and its folder stay (SPEC §14).
+	 */
+	public function test_deactivation_removes_our_must_use_file_and_keeps_the_log() {
+		$this->assertTrue( OwnLog::start()['ok'] );
+		$log = OwnLog::log_path( OwnLog::get() );
+		file_put_contents( $log, "kept\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		$mu = WPMU_PLUGIN_DIR . '/' . OwnLog::MU_FILE;
+		$this->assertTrue( is_file( $mu ) );
+
+		OwnLog::on_deactivate();
+
+		$this->assertFalse( is_file( $mu ) );
+		$this->assertSame( "kept\n", file_get_contents( $log ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+		$this->assertTrue( is_dir( dirname( $log ) ) );
+		$this->assertSame( 'off', OwnLog::get()['state'] );
+	}
+
+	/**
+	 * A must-use file that is not ours is left byte-identical.
+	 */
+	public function test_deactivation_leaves_a_foreign_must_use_file_alone() {
+		$this->assertTrue( OwnLog::start()['ok'] );
+		$mu      = WPMU_PLUGIN_DIR . '/' . OwnLog::MU_FILE;
+		$foreign = "<?php // someone else's file\n";
+		file_put_contents( $mu, $foreign ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		OwnLog::on_deactivate();
+
+		$this->assertSame( $foreign, file_get_contents( $mu ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+	}
 
 	/**
 	 * Names of our options, user meta and transients, and the files in the uploads folder.
