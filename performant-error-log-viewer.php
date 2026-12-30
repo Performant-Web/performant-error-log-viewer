@@ -35,6 +35,12 @@ if ( ! Performant\ErrorLogViewer\Requirements::are_met( PHP_VERSION, get_bloginf
 require_once __DIR__ . '/src/Autoloader.php';
 Performant\ErrorLogViewer\Autoloader::register( __DIR__ . '/src' );
 
+// Deactivating stops our own log (SPEC §14). Registered only where a deactivation can happen: the admin
+// screen or WP-CLI, never a front-end, login or REST request (SPEC §6.8).
+if ( is_admin() || ( defined( 'WP_CLI' ) && WP_CLI ) ) {
+	register_deactivation_hook( PERFERRLOG_FILE, array( Performant\ErrorLogViewer\Setup\OwnLog::class, 'on_deactivate' ) );
+}
+
 // Nothing of ours runs on the front end, login or REST requests (SPEC §6.8, §10).
 if ( is_admin() ) {
 	add_action( 'plugins_loaded', array( Performant\ErrorLogViewer\Plugin::class, 'boot' ) );
