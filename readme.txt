@@ -14,7 +14,11 @@ Read your PHP error log in wp-admin, grouped by message and plugin, newest first
 
 A page shows a white screen or "critical error", or a feature quietly fails. WordPress hides PHP errors by default, and the log, if there is one, is a text file on the server that can be gigabytes long. This plugin helps you find which plugin is causing errors without FTP.
 
-It finds the log PHP writes to (your debug.log, WP_DEBUG_LOG or the host's error_log) and shows the end of it, newest first. You can:
+It finds the log PHP writes to (your debug.log, WP_DEBUG_LOG or the host's error_log) and shows the end of it, newest first.
+
+No log yet? Press Start logging: the plugin writes one small must-use file that sends PHP errors to its own log in a private folder under uploads, capped at 10 MB with one older file kept. Stop logging removes the file. It never edits wp-config.php.
+
+You can:
 
 * See errors grouped by message, or by plugin, theme or core.
 * For an error inside WordPress core, see which plugin, theme or must-use plugin called into core, read from the error's stack trace.
@@ -56,6 +60,18 @@ Paste these four lines above the "stop editing" line of wp-config.php:
 
 This plugin never edits wp-config.php. After you reload, the screen shows whether each line is active. Switch logging off again when you finish troubleshooting.
 
+= Why don't I see a Start logging button? =
+
+Either another log is already active, or the must-use plugins folder is missing or not writable. The screen says which: "Another log is already active, so there is nothing to start." or "The must-use plugins folder (wp-content/mu-plugins) does not exist or is not writable, so use the lines above." In the second case, paste the four lines above into wp-config.php instead.
+
+= What does "Logging did not start on this host" mean? =
+
+Your host ignores the setting from a must-use file, so the screen shows "Logging did not start on this host." and "Your host ignores the setting from a must-use file. Use the lines above instead." Paste the four lines above into wp-config.php.
+
+= Which errors are missing from the plugin's own log? =
+
+"Errors that happen before must-use plugins load are not written to this log." Those errors still reach the host's own log, if it has one.
+
 = Is my debug.log public? =
 
 It can be. Press "Check if this log is public". If it is downloadable, the screen warns you and says how to fix it. When it is not, it says "Not downloadable from outside".
@@ -84,6 +100,10 @@ The source stays "WordPress core", because that is where the error happened. Whe
 
 Yes. Only super administrators can see the log, from Network Admin → Settings → Error Log.
 
+= What happens when I delete the plugin? =
+
+Deleting the plugin removes its own log folder and its must-use file. It never touches the host's log, such as debug.log or the host's error_log, and it never edits wp-config.php.
+
 == Privacy ==
 
 This plugin has no tracking and no telemetry. Log text is never stored, copied or sent anywhere. It stores only the result of the public check (an option) and each administrator's read-size choice (user meta). Both are removed when you uninstall the plugin.
@@ -93,6 +113,9 @@ This plugin has no tracking and no telemetry. Log text is never stored, copied o
 When you press "Check if this log is public", the plugin requests the log's URL on your own site, to see whether it can be downloaded. This happens only when you press the button. The request carries no log text and no data. The plugin makes no other outside request.
 
 == Changelog ==
+
+= 0.3.0 =
+* Added: Start logging and Stop logging through the plugin's own removable must-use file (no wp-config.php edit).
 
 = 0.1.0 =
 * First release.
