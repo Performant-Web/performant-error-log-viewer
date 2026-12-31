@@ -115,16 +115,56 @@ class LogScreenOwnLogTest extends WP_UnitTestCase {
 	}
 
 	public function test_no_button_when_the_mu_folder_is_missing() {
-		if ( $this->made_mu_dir ) {
-			rmdir( WPMU_PLUGIN_DIR ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
-			$this->made_mu_dir = false;
-		}
-		if ( is_dir( WPMU_PLUGIN_DIR ) ) {
-			$this->markTestSkipped( 'The must-use folder exists and is not ours to remove.' );
-		}
-		$html = $this->screen();
+		$missing = sys_get_temp_dir() . '/perferrlog-no-mu-' . uniqid();
+		ob_start();
+		OwnLogView::print_start_control( array( 'logging_on' => false ), $missing );
+		$html = (string) ob_get_clean();
 		$this->assertStringNotContainsString( 'perferrlog_start_logging', $html );
 		$this->assertStringContainsString( 'does not exist or is not writable, so use the lines above', $html );
+	}
+
+	public function test_no_button_when_logging_is_already_on_from_wp_config() {
+		ob_start();
+		OwnLogView::print_start_control( array( 'logging_on' => true ) );
+		$html = (string) ob_get_clean();
+		$this->assertStringNotContainsString( 'perferrlog_start_logging', $html );
+		$this->assertStringContainsString( 'Another log is already active, so there is nothing to start.', $html );
+	}
+
+	/**
+	 * Each fixed result key prints its own notice text, and nothing else.
+	 *
+	 * @return array<string,array{string,string}>
+	 */
+	public static function failure_notices(): array {
+		return array(
+			'failed_folder' => array( 'failed_folder', 'Logging did not start: Could not create the log folder.' ),
+			'failed_file'   => array( 'failed_file', 'Logging did not start: Could not write the must-use file.' ),
+			'exists'        => array( 'exists', 'Logging did not start: A file named perferrlog-own-log.php is already in the must-use plugins folder.' ),
+			'stop_failed'   => array( 'stop_failed', 'Could not stop logging: the must-use file could not be removed.' ),
+		);
+	}
+
+	/**
+	 * Each fixed result key prints its notice.
+	 *
+	 * @dataProvider failure_notices
+	 * @param string $key  Result key the handler redirects back with.
+	 * @param string $text Notice text the screen must print.
+	 */
+	public function test_each_failure_key_prints_its_notice( string $key, string $text ) {
+		$_GET['perferrlog_own_log'] = $key;
+		$this->assertStringContainsString( $text, $this->screen() );
+	}
+
+	/**
+	 * OwnLog::start()'s failure messages must map to the keys the notices are printed for.
+	 */
+	public function test_start_failure_messages_map_to_their_result_keys() {
+		$method = new \ReflectionMethod( OwnLogView::class, 'start_key' );
+		$this->assertSame( 'failed_folder', $method->invoke( null, 'Could not create the log folder.' ) );
+		$this->assertSame( 'failed_file', $method->invoke( null, 'Could not write the must-use file.' ) );
+		$this->assertSame( 'exists', $method->invoke( null, 'A file named perferrlog-own-log.php is already in the must-use plugins folder.' ) );
 	}
 
 	public function test_start_goes_pending_then_the_next_load_confirms() {

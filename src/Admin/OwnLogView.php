@@ -97,10 +97,11 @@ final class OwnLogView {
 	/**
 	 * Print the Start logging button, or the reason there is none (F12).
 	 *
-	 * @param array<string,mixed> $check ConfigCheck::check() result.
+	 * @param array<string,mixed> $check  ConfigCheck::check() result.
+	 * @param string|null         $mu_dir Must-use folder, for tests; defaults to WPMU_PLUGIN_DIR.
 	 */
-	public static function print_start_control( array $check ): void {
-		$can = OwnLog::can_start( $check );
+	public static function print_start_control( array $check, ?string $mu_dir = null ): void {
+		$can = OwnLog::can_start( $check, $mu_dir );
 		if ( ! $can['ok'] ) {
 			if ( ! empty( $check['logging_on'] ) ) {
 				$reason = __( 'Another log is already active, so there is nothing to start.', 'performant-error-log-viewer' );
