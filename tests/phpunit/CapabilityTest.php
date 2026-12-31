@@ -162,8 +162,45 @@ class CapabilityTest extends WP_UnitTestCase {
 			}
 		}
 		$this->assertFileDoesNotExist( $mu );
-		$this->assertFalse( \Performant\ErrorLogViewer\Setup\OwnLog::get() instanceof \stdClass );
 		$this->assertNull( \Performant\ErrorLogViewer\Setup\OwnLog::get() );
+	}
+
+	/**
+	 * A site administrator on a network is refused by both own-log handlers, and the must-use folder is left as it was.
+	 */
+	public function test_site_administrator_cannot_start_or_stop_own_log_on_a_network() {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Network only.' );
+		}
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		add_filter(
+			'wp_die_handler',
+			static function () {
+				return static function ( $message, $title, $args ) {
+					throw new \RuntimeException( 'die:' . ( $args['response'] ?? 0 ) ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+				};
+			}
+		);
+		$before = $this->mu_folder_listing();
+		foreach ( array( 'handle_start', 'handle_stop' ) as $method ) {
+			try {
+				OwnLogView::$method();
+				$this->fail( 'Expected wp_die for ' . $method );
+			} catch ( \RuntimeException $e ) {
+				$this->assertSame( 'die:403', $e->getMessage() );
+			}
+		}
+		$this->assertSame( $before, $this->mu_folder_listing() );
+		$this->assertNull( \Performant\ErrorLogViewer\Setup\OwnLog::get() );
+	}
+
+	/**
+	 * Names in the must-use folder, or an empty list when it does not exist.
+	 *
+	 * @return string[]
+	 */
+	private function mu_folder_listing(): array {
+		return is_dir( WPMU_PLUGIN_DIR ) ? array_values( array_diff( (array) scandir( WPMU_PLUGIN_DIR ), array( '.', '..' ) ) ) : array();
 	}
 
 	public function test_super_administrator_sees_the_screen_on_a_network() {
