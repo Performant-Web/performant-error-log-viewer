@@ -154,7 +154,13 @@ class LogScreenOwnLogTest extends WP_UnitTestCase {
 	 */
 	public function test_each_failure_key_prints_its_notice( string $key, string $text ) {
 		$_GET['perferrlog_own_log'] = $key;
-		$this->assertStringContainsString( $text, $this->screen() );
+		$html                       = $this->screen();
+		$this->assertStringContainsString( $text, $html );
+		foreach ( self::failure_notices() as $other ) {
+			if ( $other[0] !== $key ) {
+				$this->assertStringNotContainsString( $other[1], $html );
+			}
+		}
 	}
 
 	/**
