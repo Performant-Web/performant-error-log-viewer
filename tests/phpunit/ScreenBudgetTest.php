@@ -66,8 +66,7 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 	 */
 	private function render( string $path, int $window ): array {
 		$model = LogScreen::build( $this->location( $path ), $window );
-		$print = new \ReflectionMethod( LogScreen::class, 'print_model' );
-		$print->setAccessible( true );
+		$print = perferrlog_accessible( new \ReflectionMethod( LogScreen::class, 'print_model' ) );
 		ob_start();
 		$print->invoke( null, $model );
 		ob_end_clean();

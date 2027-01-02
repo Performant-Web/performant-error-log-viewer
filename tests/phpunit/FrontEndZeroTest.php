@@ -29,8 +29,8 @@ class FrontEndZeroTest extends WP_UnitTestCase {
 	}
 
 	private function reset_state(): void {
-		( new ReflectionClass( Plugin::class ) )->getProperty( 'booted' )->setValue( null, false );
-		( new ReflectionClass( Bootstrap::class ) )->getProperty( 'registered' )->setValue( null, false );
+		perferrlog_accessible( ( new ReflectionClass( Plugin::class ) )->getProperty( 'booted' ) )->setValue( null, false );
+		perferrlog_accessible( ( new ReflectionClass( Bootstrap::class ) )->getProperty( 'registered' ) )->setValue( null, false );
 	}
 
 	/**

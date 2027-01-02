@@ -167,7 +167,7 @@ class LogScreenOwnLogTest extends WP_UnitTestCase {
 	 * OwnLog::start()'s failure messages must map to the keys the notices are printed for.
 	 */
 	public function test_start_failure_messages_map_to_their_result_keys() {
-		$method = new \ReflectionMethod( OwnLogView::class, 'start_key' );
+		$method = perferrlog_accessible( new \ReflectionMethod( OwnLogView::class, 'start_key' ) );
 		$this->assertSame( 'failed_folder', $method->invoke( null, 'Could not create the log folder.' ) );
 		$this->assertSame( 'failed_file', $method->invoke( null, 'Could not write the must-use file.' ) );
 		$this->assertSame( 'exists', $method->invoke( null, 'A file named perferrlog-own-log.php is already in the must-use plugins folder.' ) );

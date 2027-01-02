@@ -56,8 +56,7 @@ class LogScreenFilterTest extends WP_UnitTestCase {
 	 */
 	private function render_for( string $path, array $get ): string {
 		$model = LogScreen::build( $this->location( $path ), LogScreen::window_choice( $get ), $get );
-		$print = new \ReflectionMethod( LogScreen::class, 'print_model' );
-		$print->setAccessible( true );
+		$print = perferrlog_accessible( new \ReflectionMethod( LogScreen::class, 'print_model' ) );
 		ob_start();
 		$print->invoke( null, $model );
 		return (string) ob_get_clean();
