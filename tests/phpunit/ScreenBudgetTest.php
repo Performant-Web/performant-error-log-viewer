@@ -114,6 +114,9 @@ class ScreenBudgetTest extends WP_UnitTestCase {
 	}
 
 	public function test_screen_memory_on_2gb_file_within_budget() {
+		if ( ! function_exists( 'memory_reset_peak_usage' ) ) {
+			$this->markTestSkipped( 'memory_reset_peak_usage() needs PHP 8.2.' );
+		}
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$path = $this->sparse_file_with_tail();
 
