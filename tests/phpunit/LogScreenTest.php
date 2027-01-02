@@ -39,8 +39,7 @@ class LogScreenTest extends WP_UnitTestCase {
 	 */
 	private function render_for( array $location ): string {
 		$model = LogScreen::build( $location, 1048576 );
-		$print = new \ReflectionMethod( LogScreen::class, 'print_model' );
-		$print->setAccessible( true );
+		$print = perferrlog_accessible( new \ReflectionMethod( LogScreen::class, 'print_model' ) );
 		ob_start();
 		$print->invoke( null, $model );
 		return (string) ob_get_clean();
